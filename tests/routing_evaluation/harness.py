@@ -252,6 +252,10 @@ class RoutingEvaluation:
         provider: RecordedToolProvider,
         storage: InMemoryStorageApi,
     ) -> list[Tool]:
+        class _NoOpVectorProvider:
+            async def delete_collection(self, chat_id: int) -> bool:
+                return False
+
         noop_memory = _NoOpMemoryWriter()
         noop_scheduler = _NoOpScheduler()
         noop_tavily = _NoOpTavily()
@@ -276,6 +280,7 @@ class RoutingEvaluation:
                 storage_api=storage,
                 scheduler_api=noop_scheduler,
                 memory_provider=noop_memory,
+                vector_provider=_NoOpVectorProvider(),
             ),
             TextToImageTool(cloudflare_api=noop_image),
             ImageToTextTool(vision_provider=FakeVisionProvider()),

@@ -239,6 +239,7 @@ def main() -> None:
             storage_api=storage_api,
             scheduler_api=scheduler_api,
             memory_provider=memory_provider,
+            vector_provider=vector_provider,
         ),
         TextToImageTool(cloudflare_api=cloudflare_api),
         ImageToTextTool(vision_provider=vision_provider),

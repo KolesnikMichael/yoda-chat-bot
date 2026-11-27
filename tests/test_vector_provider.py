@@ -112,3 +112,70 @@ def test_vector_provider_list_chat_ids(tmp_path):
     asyncio.run(provider.persist_summaries(10, [_sample_record("x", "doc")]))
     asyncio.run(provider.persist_summaries(20, [_sample_record("y", "doc")]))
     assert provider.list_chat_ids() == [10, 20]
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_delete_collection_drops_one_chat(tmp_path):
+    provider = VectorProvider(_settings(tmp_path))
+    record_a = _sample_record("sum-a", "narrative a")
+    record_b = _sample_record("sum-b", "narrative b")
+    await provider.persist_summaries(11, [record_a])
+    await provider.persist_summaries(22, [record_b])
+
+    assert await provider.delete_collection(11) is True
+    assert 11 not in provider.list_chat_ids()
+    assert await provider.list_stored_records(11) == []
+    stored_b = await provider.list_stored_records(22)
+    assert len(stored_b) == 1
+    assert stored_b[0].summary_id == "sum-b"
+    assert stored_b[0].document == "narrative b"
+    assert stored_b[0].embedding == pytest.approx([0.1] * 4)
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_delete_collection_persists_across_clients(tmp_path):
+    provider = VectorProvider(_settings(tmp_path))
+    await provider.persist_summaries(11, [_sample_record("sum-a", "narrative a")])
+    await provider.persist_summaries(22, [_sample_record("sum-b", "narrative b")])
+    assert await provider.delete_collection(11) is True
+
+    reopened = VectorProvider(_settings(tmp_path))
+    assert 11 not in reopened.list_chat_ids()
+    assert await reopened.list_stored_records(11) == []
+    stored_b = await reopened.list_stored_records(22)
+    assert [record.summary_id for record in stored_b] == ["sum-b"]
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_delete_collection_absent_is_noop(tmp_path):
+    provider = VectorProvider(_settings(tmp_path))
+    assert await provider.delete_collection(99) is False
+    assert await provider.list_stored_records(99) == []
+
+    await provider.persist_summaries(11, [_sample_record("sum-a", "narrative a")])
+    assert await provider.delete_collection(11) is True
+    assert await provider.delete_collection(11) is False
+    assert await provider.list_stored_records(11) == []
+    assert 11 not in provider.list_chat_ids()
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_delete_collection_uses_collection_prefix(tmp_path):
+    settings = SummaryStoreSettings(
+        persist_directory=str(tmp_path / "chroma"),
+        collection_prefix="dm_",
+    )
+    provider = VectorProvider(settings)
+    chat_id = 11
+    await provider.persist_summaries(chat_id, [_sample_record("sum-a", "narrative a")])
+
+    expected_name = provider.collection_name(chat_id)
+    assert expected_name == f"dm_{chat_id}"
+    names_before = [collection.name for collection in provider._client.list_collections()]
+    assert expected_name in names_before
+    assert f"chat_{chat_id}" not in names_before
+
+    assert await provider.delete_collection(chat_id) is True
+    names_after = [collection.name for collection in provider._client.list_collections()]
+    assert expected_name not in names_after
+    assert chat_id not in provider.list_chat_ids()

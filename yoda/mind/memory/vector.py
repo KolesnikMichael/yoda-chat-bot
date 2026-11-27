@@ -47,6 +47,12 @@ class VectorProvider:
         name = self.collection_name(chat_id)
         return any(collection.name == name for collection in self._client.list_collections())
 
+    async def delete_collection(self, chat_id: int) -> bool:
+        if not self._collection_exists(chat_id):
+            return False
+        self._client.delete_collection(name=self.collection_name(chat_id))
+        return True
+
     async def persist_summaries(
         self,
         chat_id: int,

@@ -354,3 +354,16 @@ def test_production_public_summaries_excludes_manage_user_data():
     assert "manage_user_data" not in public_names
     assert "schedule_message" in public_names
     assert "search_web" in public_names
+
+
+def test_manage_user_data_delete_warning():
+    spec = SkillCatalog.load_skill(PRODUCTION_SKILLS_DIR, "manage_user_data")
+    catalog = SkillCatalog.load_catalog(PRODUCTION_SKILLS_DIR)
+    summary = next(item for item in catalog if item.name == "manage_user_data")
+    assert summary.public is False
+    assert spec.name == "manage_user_data"
+    assert spec.tools == ["get_user_data", "delete_user_data", "ask_user"]
+    assert "private-chat summary narratives stored for later recall" in spec.instructions
+    assert "Group-chat history is not cleared" in spec.instructions
+    assert "group-chat summary collections are not dropped" in spec.instructions
+    assert "everything across all chats" not in spec.instructions

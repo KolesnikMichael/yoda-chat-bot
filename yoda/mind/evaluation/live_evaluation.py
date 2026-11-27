@@ -326,6 +326,10 @@ class LiveRoutingEvaluation:
         # Touch stubs so unused imports of redis/chroma remain referenced.
         _ = (redis_stub(), chroma_stub())
 
+        class _NoOpVectorProvider:
+            async def delete_collection(self, chat_id: int) -> bool:
+                return False
+
         source_tools = [
             AskUserTool(),
             ScheduleMessageTool(
@@ -350,6 +354,7 @@ class LiveRoutingEvaluation:
                 storage_api=storage,
                 scheduler_api=forbidden_scheduler,
                 memory_provider=forbidden_memory,
+                vector_provider=_NoOpVectorProvider(),
             ),
             TextToImageTool(cloudflare_api=forbidden_image),
             ImageToTextTool(vision_provider=media_stub()),

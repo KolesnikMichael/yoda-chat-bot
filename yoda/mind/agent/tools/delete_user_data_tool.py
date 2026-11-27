@@ -8,6 +8,7 @@ from yoda.api.storage_api import StorageApi
 from yoda.mind.agent.data.agent_data import ToolCall, ToolResult
 from yoda.mind.agent.data.outcome_data import ResultKind, TerminalResultFacts
 from yoda.mind.memory.memory import MemoryProvider
+from yoda.mind.memory.vector import VectorProvider
 from yoda.mind.agent.tools.job_keys import ACTIVE_JOBS_KEY_PREFIX
 from yoda.mind.agent.tools.tool_port import Tool
 
@@ -28,10 +29,12 @@ class DeleteUserDataTool(Tool):
         storage_api: StorageApi,
         scheduler_api: SchedulerApi,
         memory_provider: MemoryProvider,
-    ):
+        vector_provider: VectorProvider,
+    ) -> None:
         self._storage_api = storage_api
         self._scheduler_api = scheduler_api
         self._memory = memory_provider
+        self._vector_provider = vector_provider
 
     async def execute(self, call: ToolCall) -> ToolResult:
         user_id = call.metadata.get("user_id")
@@ -78,6 +81,18 @@ class DeleteUserDataTool(Tool):
             deleted["private_chat"] = 1
 
         self._memory.forget_conversation(user_id)
+        try:
+            removed_summaries = await self._vector_provider.delete_collection(user_id)
+        except Exception:
+            logger.exception(f"Failed to erase private chat summaries for user {user_id}")
+            return ToolResult(
+                tool_name=self.name,
+                output="Failed to erase private chat summaries.",
+                success=False,
+            )
+
+        if removed_summaries:
+            deleted["summaries"] = 1
 
         parts = []
         if deleted["user_record"]:
@@ -88,6 +103,8 @@ class DeleteUserDataTool(Tool):
             parts.append(f"{deleted['jobs']} scheduled job(s)")
         if deleted["private_chat"]:
             parts.append("private chat metadata")
+        if removed_summaries:
+            parts.append("private chat summaries")
 
         if parts:
             summary = f"Deleted: {', '.join(parts)}."

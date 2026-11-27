@@ -99,6 +99,19 @@ class SpyMemoryProvider:
         self.forget_calls.append(chat_id)
 
 
+class _RecordingVectorProvider:
+    def __init__(self, *, removed: bool = False, error: BaseException | None = None) -> None:
+        self.calls: list[int] = []
+        self._removed = removed
+        self._error = error
+
+    async def delete_collection(self, chat_id: int) -> bool:
+        self.calls.append(chat_id)
+        if self._error is not None:
+            raise self._error
+        return self._removed
+
+
 @pytest.mark.asyncio
 async def test_scheduler_tool_schedules_reminder():
     from yoda.mind.agent.tools.schedule_message_tool import ScheduleMessageTool
@@ -1215,8 +1228,13 @@ async def test_delete_user_data_removes_everything():
     scheduler._live_job_ids = {"job_a", "job_b", "job_c"}
 
     memory = SpyMemoryProvider()
+    vectors = _RecordingVectorProvider()
     tool = DeleteUserDataTool(
-        storage_api=storage, scheduler_api=scheduler, memory_provider=memory)
+        storage_api=storage,
+        scheduler_api=scheduler,
+        memory_provider=memory,
+        vector_provider=vectors,
+    )
     call = ToolCall(
         tool_name="delete_user_data",
         arguments={},
@@ -1257,7 +1275,11 @@ async def test_delete_user_data_no_data():
     scheduler = FakeSchedulerApi()
     memory = SpyMemoryProvider()
     tool = DeleteUserDataTool(
-        storage_api=storage, scheduler_api=scheduler, memory_provider=memory)
+        storage_api=storage,
+        scheduler_api=scheduler,
+        memory_provider=memory,
+        vector_provider=_RecordingVectorProvider(),
+    )
     call = ToolCall(tool_name="delete_user_data", arguments={}, metadata={"user_id": 999})
     result = await tool.execute(call)
 
@@ -1270,16 +1292,191 @@ async def test_delete_user_data_no_data():
 async def test_delete_user_data_missing_user_id():
     from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
 
+    memory = SpyMemoryProvider()
+    vectors = _RecordingVectorProvider()
     tool = DeleteUserDataTool(
         storage_api=FakeStorageApi(),
         scheduler_api=FakeSchedulerApi(),
-        memory_provider=SpyMemoryProvider(),
+        memory_provider=memory,
+        vector_provider=vectors,
     )
     call = ToolCall(tool_name="delete_user_data", arguments={})
     result = await tool.execute(call)
 
     assert result.success is False
     assert "user_id" in result.output
+    assert vectors.calls == []
+    assert memory.forget_calls == []
+
+
+@pytest.mark.asyncio
+async def test_delete_user_data_drops_user_id_not_chat_id():
+    from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
+
+    memory = SpyMemoryProvider()
+    vectors = _RecordingVectorProvider()
+    tool = DeleteUserDataTool(
+        storage_api=FakeStorageApi(),
+        scheduler_api=FakeSchedulerApi(),
+        memory_provider=memory,
+        vector_provider=vectors,
+    )
+    call = ToolCall(
+        tool_name="delete_user_data",
+        arguments={},
+        metadata={"user_id": 100, "chat_id": 42},
+    )
+    result = await tool.execute(call)
+
+    assert result.success is True
+    assert vectors.calls == [100]
+    assert memory.forget_calls == [100]
+
+
+@pytest.mark.asyncio
+async def test_delete_user_data_removes_private_collection_only(tmp_path):
+    from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
+    from yoda.mind.memory.data.chroma_summary_record import ChromaSummaryRecord
+    from yoda.mind.memory.data.summary_store_settings import SummaryStoreSettings
+    from yoda.mind.memory.vector import VectorProvider
+
+    storage = FakeStorageApi()
+    scheduler = FakeSchedulerApi()
+    await storage.hset("users", "100", json.dumps({"username": "mike"}))
+    await storage.hset("users", "200", json.dumps({"username": "other"}))
+    await storage.hset("user_profiles", "100@42", json.dumps({"timezone": "UTC"}))
+    await storage.hset("user_profiles", "100@99", json.dumps({"timezone": "UTC"}))
+    await storage.hset("user_profiles", "200@42", json.dumps({"timezone": "UTC"}))
+    await storage.hset("active_jobs:42", "job_a", json.dumps({"user_id": 100, "description": "a"}))
+    await storage.hset("active_jobs:99", "job_b", json.dumps({"user_id": 100, "description": "b"}))
+    await storage.hset("active_jobs:42", "job_c", json.dumps({"user_id": 200, "description": "c"}))
+    await storage.hset("chats", "100", json.dumps({"chat_type": "private"}))
+    scheduler._live_job_ids = {"job_a", "job_b", "job_c"}
+
+    def record(summary_id: str, document: str) -> ChromaSummaryRecord:
+        return ChromaSummaryRecord(
+            summary_id=summary_id,
+            document=document,
+            embedding=[0.1, 0.2, 0.3, 0.4],
+            compressed_at=100.0,
+            content_from_ts="2026-01-01T00:00:00+00:00",
+            content_to_ts="2026-01-01T01:00:00+00:00",
+            skills=["skill-a"],
+            topics=["topic-b"],
+        )
+
+    user_id = 100
+    other_user_id = 200
+    group_chat_id = 4242
+    provider = VectorProvider(
+        SummaryStoreSettings(
+            persist_directory=str(tmp_path / "chroma"),
+            collection_prefix="chat_",
+        )
+    )
+    await provider.persist_summaries(user_id, [record("user-sum", "private narrative")])
+    await provider.persist_summaries(other_user_id, [record("other-sum", "other narrative")])
+    await provider.persist_summaries(group_chat_id, [record("group-sum", "group narrative")])
+
+    memory = SpyMemoryProvider()
+    tool = DeleteUserDataTool(
+        storage_api=storage,
+        scheduler_api=scheduler,
+        memory_provider=memory,
+        vector_provider=provider,
+    )
+    call = ToolCall(
+        tool_name="delete_user_data",
+        arguments={},
+        metadata={"user_id": user_id, "chat_id": 42},
+    )
+    result = await tool.execute(call)
+
+    assert result.success is True
+    assert user_id not in provider.list_chat_ids()
+    assert await provider.list_stored_records(user_id) == []
+    other_stored = await provider.list_stored_records(other_user_id)
+    group_stored = await provider.list_stored_records(group_chat_id)
+    assert [item.summary_id for item in other_stored] == ["other-sum"]
+    assert other_stored[0].document == "other narrative"
+    assert [item.summary_id for item in group_stored] == ["group-sum"]
+    assert group_stored[0].document == "group narrative"
+    assert await storage.hget("users", "200") is not None
+    assert await storage.hget("user_profiles", "200@42") is not None
+    assert await storage.hget("active_jobs:42", "job_c") is not None
+    assert "job_c" in scheduler._live_job_ids
+    assert memory.forget_calls == [user_id]
+    assert "user record" in result.output
+    assert "2 profile(s)" in result.output
+    assert "2 scheduled job(s)" in result.output
+    assert "private chat metadata" in result.output
+    assert result.output.endswith("private chat summaries.")
+    assert result.terminal_facts is not None
+    assert result.terminal_facts.summary == "User data deletion completed."
+
+
+@pytest.mark.asyncio
+async def test_delete_user_data_chroma_only_output():
+    from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
+
+    memory = SpyMemoryProvider()
+    vectors = _RecordingVectorProvider(removed=True)
+    tool = DeleteUserDataTool(
+        storage_api=FakeStorageApi(),
+        scheduler_api=FakeSchedulerApi(),
+        memory_provider=memory,
+        vector_provider=vectors,
+    )
+    call = ToolCall(
+        tool_name="delete_user_data",
+        arguments={},
+        metadata={"user_id": 100},
+    )
+    result = await tool.execute(call)
+
+    assert result.output == "Deleted: private chat summaries."
+    assert result.success is True
+    assert result.terminal_facts is not None
+    assert result.terminal_facts.summary == "User data deletion completed."
+    assert "redis" not in result.terminal_facts.summary.lower()
+    assert "active_jobs" not in result.terminal_facts.summary
+    assert vectors.calls == [100]
+    assert memory.forget_calls == [100]
+
+
+@pytest.mark.asyncio
+async def test_delete_user_data_drop_failure_is_not_success(caplog):
+    from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
+
+    path_token = "/tmp/chroma/chat_100"
+    document_text = "summary narrative alpha-9"
+    memory = SpyMemoryProvider()
+    vectors = _RecordingVectorProvider(error=RuntimeError(path_token))
+    tool = DeleteUserDataTool(
+        storage_api=FakeStorageApi(),
+        scheduler_api=FakeSchedulerApi(),
+        memory_provider=memory,
+        vector_provider=vectors,
+    )
+    call = ToolCall(
+        tool_name="delete_user_data",
+        arguments={},
+        metadata={"user_id": 100},
+    )
+    with caplog.at_level(logging.INFO, logger="yoda.mind.agent.tools.delete_user_data_tool"):
+        result = await tool.execute(call)
+
+    assert result.success is False
+    assert result.output == "Failed to erase private chat summaries."
+    assert path_token not in result.output
+    assert result.terminal_facts is None
+    assert memory.forget_calls == [100]
+    assert "Deleted all data for user" not in caplog.text
+    assert document_text not in caplog.text
+    assert any(
+        record.levelno >= logging.ERROR and "100" in record.message
+        for record in caplog.records
+    )
 
 
 @pytest.mark.asyncio
@@ -1484,5 +1681,6 @@ async def test_delete_user_data_is_terminal():
         storage_api=FakeStorageApi(),
         scheduler_api=FakeSchedulerApi(),
         memory_provider=SpyMemoryProvider(),
+        vector_provider=_RecordingVectorProvider(),
     )
     assert tool.terminal is True

@@ -2,11 +2,11 @@
 id: TASK-013
 epic: EPIC-001
 title: "chroma drop on delete user data"
-status: todo
+status: done
 priority: medium
 size: S
 created: 2026-07-19
-updated: 2026-07-19
+updated: 2026-11-28
 tags:
   - chat-context
   - privacy
@@ -36,11 +36,10 @@ Part of the Chat Context Management chain — see [[EPIC-001-chat-context-manage
 - `VectorProvider` API to drop a per-chat collection (no-op if absent)
 - Inject provider into `DeleteUserDataTool`; call on successful private-chat delete path
 - Wiring in `yoda_chat_bot.py`
-- Tests: collection gone after delete; absent collection is safe; existing delete-user-data cases still pass
-- Update `manage_user_data` skill wording if it lists deleted artifacts
+- Collections for group chats the user participated in are **NOT** dropped
+- Tests: private collection gone after delete; group chats are not affected by deletion; absent collection is safe; existing delete-user-data cases still pass
 
 **Out of scope:**
-- Dropping collections for group chats the user participated in
 - Startup sweep of orphan collections with no Redis `chats` entry (broader lifecycle)
 - Real AES-GCM encryption; `recall_conversation` (TASK-009)
 - Relocating Redis orchestration out of the tool ([[TASK-012-memory-provider-cache-ownership/task|TASK-012]])
