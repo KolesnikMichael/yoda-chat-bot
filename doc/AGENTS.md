@@ -80,6 +80,7 @@ from this file** — suggest the user to invoke the matching skill.
 | Phase | Skill |
 | ----- | ----- |
 | Decompose epic | `create-epic` |
+| Full per-task pipeline | `run-task` |
 | Requirements | `create-requirements` |
 | Design | `create-design` |
 | Plan | `create-plan` |
@@ -88,8 +89,10 @@ from this file** — suggest the user to invoke the matching skill.
 | Close | `close-task` |
 
 Per-task flow: `create-requirements` → `create-design` → `create-plan` →
-`implement-task` → `review-task` → `close-task`. Epic members: run `create-epic`
-first, then the per-task flow for each member.
+`implement-task` → `review-task` → `close-task`. `run-task` dispatches that
+flow, one fresh agent per phase. A request that names a single phase still
+runs that phase skill. Epic members: run `create-epic` first, then the
+per-task flow for each member.
 
 ## Templates & frontmatter
 
