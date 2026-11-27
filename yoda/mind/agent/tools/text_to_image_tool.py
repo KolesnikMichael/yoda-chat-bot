@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from yoda.api.pixazo_api import PixazoApi
+from yoda.api.cloudflare_api import CloudflareApi
 from yoda.api.telegram_api import FILE_CACHE_DIR
 from yoda.mind.agent.data.agent_data import ToolCall, ToolResult
 from yoda.mind.agent.tools.tool_port import Tool
@@ -23,12 +23,20 @@ class TextToImageParams(BaseModel):
     )
 
 
+def _image_suffix(image_bytes: bytes) -> str:
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    raise ValueError("Image generation returned unrecognized image bytes")
+
+
 class TextToImageTool(Tool):
     name = "text_to_image"
     parameters_schema = TextToImageParams
 
-    def __init__(self, pixazo_api: PixazoApi) -> None:
-        self._pixazo = pixazo_api
+    def __init__(self, cloudflare_api: CloudflareApi) -> None:
+        self._cloudflare = cloudflare_api
 
     async def execute(self, call: ToolCall) -> ToolResult:
         try:
@@ -44,9 +52,10 @@ class TextToImageTool(Tool):
         logger.debug("text_to_image english prompt (truncated): %s...", english[:200])
 
         try:
-            image_bytes = await self._pixazo.generate_image_bytes(english)
+            image_bytes = await self._cloudflare.generate_image_bytes(english)
+            suffix = _image_suffix(image_bytes)
         except Exception as e:
-            logger.warning("text_to_image Pixazo failed: %s", e, exc_info=True)
+            logger.warning("text_to_image Cloudflare failed: %s", e, exc_info=True)
             return ToolResult(
                 tool_name=self.name,
                 output=f"Image generation failed: {e}",
@@ -55,7 +64,7 @@ class TextToImageTool(Tool):
 
         cache_dir = Path(FILE_CACHE_DIR)
         cache_dir.mkdir(parents=True, exist_ok=True)
-        out_path = cache_dir / f"gen_{uuid.uuid4().hex}.png"
+        out_path = cache_dir / f"gen_{uuid.uuid4().hex}{suffix}"
         out_path.write_bytes(image_bytes)
 
         return ToolResult(

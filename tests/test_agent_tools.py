@@ -1289,13 +1289,13 @@ async def test_text_to_image_success_writes_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(tti_mod, "FILE_CACHE_DIR", str(tmp_path))
 
-    class FakePixazo:
+    class FakeImageApi:
         async def generate_image_bytes(self, prompt: str, **kwargs):
             assert "cat" in prompt.lower()
             return b"\x89PNG\r\n\x1a\nfake"
 
     tool = TextToImageTool(
-        pixazo_api=FakePixazo(),  # type: ignore[arg-type]
+        cloudflare_api=FakeImageApi(),  # type: ignore[arg-type]
     )
     call = ToolCall(
         tool_name="text_to_image",
@@ -1366,11 +1366,37 @@ async def test_image_to_text_invalid_params():
 
 
 @pytest.mark.asyncio
+async def test_text_to_image_writes_jpeg(tmp_path, monkeypatch):
+    from yoda.mind.agent.tools.text_to_image_tool import TextToImageTool
+    import yoda.mind.agent.tools.text_to_image_tool as tti_mod
+
+    monkeypatch.setattr(tti_mod, "FILE_CACHE_DIR", str(tmp_path))
+
+    class FakeImageApi:
+        async def generate_image_bytes(self, prompt: str, **kwargs):
+            return b"\xff\xd8\xffjpeg"
+
+    tool = TextToImageTool(
+        cloudflare_api=FakeImageApi(),  # type: ignore[arg-type]
+    )
+    call = ToolCall(
+        tool_name="text_to_image",
+        arguments={"english_prompt": "A small cat on a mat"},
+    )
+    result = await tool.execute(call)
+
+    assert result.success is True
+    p = Path(result.output)
+    assert p.suffix == ".jpg"
+    assert p.read_bytes().startswith(b"\xff\xd8\xff")
+
+
+@pytest.mark.asyncio
 async def test_text_to_image_invalid_params():
-    from yoda.api.pixazo_api import PixazoApi
+    from yoda.api.cloudflare_api import CloudflareApi
     from yoda.mind.agent.tools.text_to_image_tool import TextToImageTool
 
-    tool = TextToImageTool(pixazo_api=PixazoApi("http://example.com", "k"))
+    tool = TextToImageTool(cloudflare_api=CloudflareApi("acct", "token"))
     call = ToolCall(tool_name="text_to_image", arguments={})
     result = await tool.execute(call)
     assert result.success is False

@@ -255,7 +255,7 @@ class RoutingEvaluation:
         noop_memory = _NoOpMemoryWriter()
         noop_scheduler = _NoOpScheduler()
         noop_tavily = _NoOpTavily()
-        noop_pixazo = _NoOpPixazo()
+        noop_image = _NoOpImageGen()
         noop_send = _NoOpSendPhoto()
 
         source_tools = [
@@ -277,7 +277,7 @@ class RoutingEvaluation:
                 scheduler_api=noop_scheduler,
                 memory_provider=noop_memory,
             ),
-            TextToImageTool(pixazo_api=noop_pixazo),
+            TextToImageTool(cloudflare_api=noop_image),
             ImageToTextTool(vision_provider=FakeVisionProvider()),
             SendPictureTool(send_photo=noop_send),
         ]
@@ -340,8 +340,8 @@ class _NoOpTavily:
         return {"results": []}
 
 
-class _NoOpPixazo:
-    async def generate_image(self, *args, **kwargs) -> bytes:
+class _NoOpImageGen:
+    async def generate_image_bytes(self, *args, **kwargs) -> bytes:
         return b""
 
 

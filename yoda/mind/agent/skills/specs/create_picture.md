@@ -35,7 +35,7 @@ max_iterations: 11
 6. Do not rely on long text printed on the image; the photo is sent **without caption**. The user's chat assistant will add a spoken reply afterward.
 
 ## Examples
-{"tool_calls": [{"tool_name": "text_to_image", "arguments": {"english_prompt": "A small green frog wearing a Jedi robe on a swamp log at sunset, digital painting"}}], "reasoning": "single tool: English prompt ready for Pixazo"}
+{"tool_calls": [{"tool_name": "text_to_image", "arguments": {"english_prompt": "A small green frog wearing a Jedi robe on a swamp log at sunset, digital painting"}}], "reasoning": "single tool: English prompt ready for the image model"}
 
 {"tool_calls": [{"tool_name": "image_to_text", "arguments": {"file_path": "/abs/path/.file_cache/gen_abc.png"}}], "reasoning": "verify generated image matches intent before sending"}
 

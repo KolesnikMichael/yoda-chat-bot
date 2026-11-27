@@ -321,7 +321,7 @@ class LiveRoutingEvaluation:
         forbidden_memory = FailOnCall("memory_writer")
         forbidden_scheduler = scheduler_stub()
         forbidden_tavily = search_stub()
-        forbidden_pixazo = media_stub()
+        forbidden_image = media_stub()
         forbidden_send = telegram_stub()
         # Touch stubs so unused imports of redis/chroma remain referenced.
         _ = (redis_stub(), chroma_stub())
@@ -351,7 +351,7 @@ class LiveRoutingEvaluation:
                 scheduler_api=forbidden_scheduler,
                 memory_provider=forbidden_memory,
             ),
-            TextToImageTool(pixazo_api=forbidden_pixazo),
+            TextToImageTool(cloudflare_api=forbidden_image),
             ImageToTextTool(vision_provider=media_stub()),
             SendPictureTool(send_photo=forbidden_send),
         ]

@@ -303,7 +303,15 @@ class Agent:
                 continue
 
             assert decision is not None
-            logger.info(f"Execution iteration {context.iteration}: mode={decision.mode}")
+            tool_names = (
+                ",".join(tc.tool_name for tc in decision.tool_calls)
+                if decision.tool_calls
+                else "-"
+            )
+            logger.info(
+                f"Execution iteration {context.iteration}: "
+                f"mode={decision.mode} tools={tool_names}"
+            )
             logger.debug(f"Execution reasoning={decision.reasoning}")
             self._emit_stage_diagnostic(
                 StageName.PLANNING,
@@ -625,7 +633,7 @@ class Agent:
                 success=False,
             )
         try:
-            return await tool.execute(tool_call)
+            result = await tool.execute(tool_call)
         except Exception as exc:
             logger.exception(
                 "Tool '%s' crashed during execution",
@@ -636,6 +644,12 @@ class Agent:
                 output=f"Tool crashed with exception: {exc}",
                 success=False,
             )
+        logger.info(
+            "Tool %s finished success=%s",
+            tool_call.tool_name,
+            result.success,
+        )
+        return result
 
     def _upgrade_session_protocol(self, context: AgentContext) -> AgentContext:
         skill_preferences: list[str] = []

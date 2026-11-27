@@ -396,12 +396,12 @@ def test_repo_settings_resolve_the_committed_profiles() -> None:
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     configured = InferenceCatalogCore.resolve_configured(settings)
     for consumer in (configured.language, configured.agent, configured.summarizer):
-        assert consumer.profile_id == "text_qwen27_free"
+        assert consumer.profile_id == "text_qwen3_selectel"
         assert consumer.backend == "openrouter"
-        assert consumer.model_name == "qwen/qwen3.8-27b:free"
+        assert consumer.model_name == "qwen/qwen3.6-35b-a3b"
     assert configured.vision.profile_id == "vision_qwen_vl"
     assert configured.vision.backend == "openrouter"
-    assert configured.vision.model_name == "qwen/qwen3-vl-235b-a22b-thinking"
+    assert configured.vision.model_name == "qwen/qwen3-vl-235b-a22b-instruct"
     assert configured.embeddings.profile_id == "embed_openai_small"
     assert configured.embeddings.backend == "openrouter"
     assert configured.embeddings.model_name == "openai/text-embedding-3-small"

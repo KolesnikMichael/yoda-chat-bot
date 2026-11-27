@@ -40,7 +40,7 @@ from yoda.api.speech_api import SpeechApi
 from yoda.api.inference.backends import build_chat_backend, build_embeddings_api
 from yoda.api.inference.catalog import InferenceCatalogCore
 from yoda.api.tavily_api import TavilyApi
-from yoda.api.pixazo_api import PixazoApi
+from yoda.api.cloudflare_api import CloudflareApi
 from yoda.mind.agent.tools.get_user_data_tool import GetUserDataTool
 from yoda.mind.agent.tools.delete_user_data_tool import DeleteUserDataTool
 from yoda.mind.agent.tools.web_extract_tool import WebExtractTool
@@ -181,8 +181,8 @@ def main() -> None:
 
     try:
         text_to_image_settings = agent_settings["tools"]["text_to_image"]
-        pixazo_api_key = text_to_image_settings["pixazo_api_key"]
-        gateway_url = text_to_image_settings["gateway_url"]
+        cloudflare_account_id = text_to_image_settings["cloudflare_account_id"]
+        cloudflare_api_token = text_to_image_settings["cloudflare_api_token"]
     except KeyError as e:
         raise ValueError(
             f"Settings missing text_to_image key: {e.args[0]}") from e
@@ -215,7 +215,10 @@ def main() -> None:
         await body.telegram_api.send_photo(
             body.bot, chat_id, photo_path=file_path)
 
-    pixazo_api = PixazoApi(gateway_url=gateway_url, api_key=pixazo_api_key)
+    cloudflare_api = CloudflareApi(
+        account_id=cloudflare_account_id,
+        api_token=cloudflare_api_token,
+    )
     skills_dir = Path(__file__).parent / "mind" / "agent" / "skills"
 
     tools = [
@@ -237,7 +240,7 @@ def main() -> None:
             scheduler_api=scheduler_api,
             memory_provider=memory_provider,
         ),
-        TextToImageTool(pixazo_api=pixazo_api),
+        TextToImageTool(cloudflare_api=cloudflare_api),
         ImageToTextTool(vision_provider=vision_provider),
         SendPictureTool(send_photo=send_picture_to_chat),
     ]
