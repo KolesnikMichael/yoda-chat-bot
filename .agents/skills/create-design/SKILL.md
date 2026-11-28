@@ -1,11 +1,11 @@
 ---
 name: create-design
-description: Drafts and fills doc/backlog task design.md from task.md and requirements.md after requirements review. Use when the user asks to create or complete design, architecture decisions, API/data model sections, or diagrams for a backlog task; provides a design template path, task folder, or task id (TASK-NNN). Part of the flow task → requirements → design → plan → implementation → review → close. It is designed to provide the agent with everything necessary to plan the implementation.
+description: Drafts and fills doc/backlog task design.md from task.md and requirements.md after requirements review, sets the canonical System impact inventory and plan_needed flag, and routes S tasks with plan_needed=no directly to implement-task. Use when the user asks to create or complete design, architecture decisions, API/data model sections, or diagrams for a backlog task; provides a design path, task folder, or task id (TASK-NNN). Part of the adaptive flow task → requirements → design → [plan →] implementation → review → close.
 ---
 
 # Create Design
 
-Produce a complete `design.md` for a backlog task from `task.md` after reviewing `requirements.md`, project architecture, and targeted code. This skill continues the agent harness pipeline: create `requirements.md` → **create `design.md`** → create `plan.md` → implement plan → create `review.md` → close task.
+Produce a complete `design.md` for a backlog task after reviewing `requirements.md`, project architecture, and targeted code. Establish IODA-compliant boundaries, concrete interfaces, the canonical `System impact` file inventory, and whether a separate `plan.md` is needed (`plan_needed: yes | no`).
 
 ## Input (resolve first)
 
@@ -17,199 +17,122 @@ The user may pass **one** of:
 | Path to task folder (e.g. `doc/backlog/TASK-007-skill-selection/`) | `design.md`, `requirements.md`, and `task.md` inside that folder |
 | Task id (`TASK-007`, `007`, `7`) | Find folder: `doc/backlog/TASK-{NNN}-*/` (zero-pad to 3 digits) |
 
-If multiple folders match or none exist, stop and ask the user to clarify.
+If multiple folders match or none exist, stop and ask. Never look in `doc/backlog/archive/` to resolve active tasks.
 
 ```bash
-ls -d doc/backlog/TASK-{NNN}-*   # substitute the zero-padded id, e.g. TASK-007
+ls -d doc/backlog/TASK-{NNN}-*
 ```
 
 ## Prerequisites
 
-Before design work:
-
 1. **`task.md`** exists and is readable.
-2. **`requirements.md`** exists and is **substantially filled** (context, FR-N with acceptance criteria, not placeholders).
-
-If `requirements.md` is missing or still a stub (`Criterion 1`, empty FR list), **stop** and run or ask the user to complete requirements.
+2. **`requirements.md`** exists and is substantially filled (FR-N with testable acceptance criteria, no `Criterion 1` placeholders). If missing or a stub, **stop** and advise running **create-requirements**.
+3. If `design.md` is missing in the resolved task folder, initialize it from the `design` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
 
 ## Documentation map
 
-Read [doc/AGENTS.md](../../../doc/AGENTS.md) for vault layout; root [AGENTS.md](../../../AGENTS.md) for the **IODA architecture** (Integration / Core / Provider / Portal / Data / API), naming conventions, and hard dependency rules — the design must comply with them.
+Read [doc/AGENTS.md](../../../doc/AGENTS.md) for vault layout; root [AGENTS.md](../../../AGENTS.md) for the **IODA architecture** (Integration / Core / Provider / Portal / Data / API), naming conventions, and hard dependency rules; [coding_behavior.md](../../../coding_behavior.md) for simplicity bias.
 
 Per task folder (`doc/backlog/TASK-NNN-name/`):
 
 | File | Role |
 |------|------|
-| `task.md` | **Input** — scope, dependencies, informal constraints. Do not edit unless explicitly asked |
-| `requirements.md` | **Input** — FRs and acceptance criteria to satisfy. Do not edit unless explicitly asked |
+| `task.md` | **Input + size update** — read scope, dependencies, settled notes; update `size` (and `updated`) in frontmatter |
+| `requirements.md` | **Input** — FRs and acceptance criteria. Do not edit unless the user confirms a proposed FR patch |
 | `design.md` | **Output** — fill or refine **this** file |
-| `plan.md` | Do not edit unless explicitly asked |
+| `plan.md`, `review.md` | Do not edit unless explicitly asked |
 
 Broader context (read selectively):
 
-- **Epic membership:** if `task.md` has `epic: EPIC-NNN`, the epic's **master design** (the file `epic.md` links as `Master design`; `design.md` by template) is the **source of truth** for cross-cutting architecture. Read `EPIC-NNN-*/epic.md` + the master-design sections listed in `task.md` `## Master design`, then **reference** them (`[[<master-design>#Section]]`) instead of restating decisions. Put only this task's local design here; raise any cross-task decision to the master design (flag it in the report).
-- **Delivery profile (epic members).** Read the epic's `## Delivery profile` before choosing contracts. Apply two compatibility horizons:
-  - **internal_compat** — state reachable *between* member tasks. If `none`, do NOT design defensive machinery for intermediate cross-task deploy states (they cannot occur on the shared branch).
-  - **external_contract** — the epic's obligation to already-deployed/persisted state at merge. ALWAYS in force regardless of `internal_compat`: keep migration/upgrade design that meets real Redis/ChromaDB data on first boot after merge.
-  - Never collapse the two.
-- `doc/design/` — system-level design docs
-- `doc/design/decisions/ADR-*.md` — binding decisions (patterns, conventions, …)
-- `design.md` and `requirements.md` of dependency tasks linked from `task.md` for contract continuity
+- **Epic membership:** if `task.md` has `epic: EPIC-NNN`, read `doc/backlog/EPIC-NNN-*/epic.md` + the master-design sections in `task.md` `## Master design`, and **reference** them (`[[<master-design>#Section]]`) instead of restating cross-task architecture. Flag any new cross-task decision for the master design.
+- **Delivery profile (epic members):** read `epic.md` `## Delivery profile` and keep the two horizons separate:
+  - **`internal_compat`** — if `none`, do NOT design shims or optional defaults for intermediate cross-task deploy states.
+  - **`external_contract`** — ALWAYS in force at merge: keep migration/upgrade design that meets real Redis/ChromaDB data on first boot after merge.
+- `doc/design/`, `doc/design/decisions/ADR-*.md`, and linked dependency `design.md` files.
 
 ## Workflow
 
-Copy and track:
-
 ```
-- [ ] Task folder resolved
-- [ ] task.md read
-- [ ] requirements.md read
-- [ ] Project docs and dependency designs reviewed
-- [ ] Code reviewed (if needed for feasibility or current behavior)
+- [ ] Task folder resolved; task.md and requirements.md read
+- [ ] Relevant project docs, dependency designs, and targeted code reviewed
 - [ ] Requirements review checklist completed (incl. IODA compliance)
-- [ ] Clarifying questions asked / open items resolved
-- [ ] design.md filled
-- [ ] Task size estimated
-- [ ] Frontmatters updated (updated date, size in task.md)
+- [ ] Blocking / observable questions resolved; internal decisions recorded
+- [ ] design.md filled (incl. canonical System impact with Op column)
+- [ ] Size refined + plan_needed (yes | no) set in design.md frontmatter
 ```
 
-### 1. Read task and requirements
+### 1. Read task, requirements, docs, and targeted code
 
-Always start with `task.md`, then `requirements.md`:
+- Map every **FR-N** to a design hook without pasting FR prose (`[[requirements|FR-2]]` or `FR-2`). Respect **Out of scope** and settled decisions in `task.md`.
+- Inspect only the `yoda/` and `tests/` modules touched by the task to confirm real class/method names, constructor call sites, and test fakes (`tests/fakes.py`).
 
-- Map every **FR-N** to a future design section (overview, data model, interfaces, impact, …).
-- Note **Out of scope** and **Constraints & assumptions** — design must not expand scope.
-- Follow `[[TASK-NNN]]` and ADR links in requirements.
+### 2. Review requirements ([requirements-review.md](requirements-review.md))
 
-Do not paste full FR text into design; reference by id (`[[requirements|FR-5]]` or `FR-5` in prose).
+Run dimensions 1–8 before finalizing architecture:
 
-### 2. Analyze project documentation and code
+- **Gap** → stop; propose concise FR patch; apply to `requirements.md` only after user confirmation.
+- **Conflict** → stop; resolve with the user; record in **Decisions made**.
+- **Pass** → proceed (in interactive mode, show a compact summary table; in `run-task` cold mode, omit chat prose).
 
-Read broader vault docs selectively — only files that answer open questions (see **Artifact roles** in doc/AGENTS.md).
+### 3. Resolve open items
 
-Prioritize:
+- **Stop and ask** (via `AskQuestion` in interactive sessions when discrete options exist) when requirements are contradictory/untestable, multiple architectures differ materially in cost/risk, or an **observable** user/operator surface (Telegram UX/copy, persisted Redis/Chroma data, `settings.json`, CLI/runbook contract) has multiple valid options.
+- Internal engineering choices (`observable: no`: IODA helper split, private names, test layout, internal ordering with identical postconditions) should be decided directly using simplicity + IODA rules and recorded in **Key decisions** or **Decisions made**.
 
-- ADRs and `doc/design/` when the task changes contracts, persistence, or behavior
-- `design.md` of dependency tasks (shared modules, agent skills, memory model)
-- Existing `design.md` in the same task if partially filled (extend, do not reset without reason)
+### 4. Fill `design.md`
 
-Inspect the codebase when:
+- **Solution overview** — one dense paragraph: approach + rationale (do not restate `requirements.md` Context or Out of scope).
+- **Architecture** — include a `mermaid` diagram **only** when ≥2 components interact in a non-obvious way; for localized 1–3 file edits, a short component/IODA table or 2-line note is cleaner than boilerplate boxes. Always state IODA categories and respect `*Core` / `*Provider` / `*Portal` naming.
+- **Key decisions** — one `### Decision N:` per non-obvious choice (`Context` / `Options` / `Choice` / `FR`; flag **ADR candidates**).
+- **Interfaces** — concrete method signatures, DTO fields, protocol contracts, and exact required user-visible strings. **Keep concise:** do not write full test bodies or step-by-step prose pseudocode of trivial glue; lock edge cases via FR criteria and 1-line contract invariants.
+- **System impact** — **canonical artifact inventory** consumed directly by `create-plan`, `implement-task`, and `review-task`:
+  `| Path / class | IODA | Op | Change | FR |`
+  where `Op` is `create | edit | delete | rename`. List every production, wiring, spec, doc, and test file to touch — no vague aggregates like «mind changes». Verify IODA hard rules (Operations never depend on other Operations/Integrations).
+- **Decisions made (from requirements review)** — include table if review resolved items; omit if none.
+- **Open questions** — `None.` (or strictly non-blocking items with owner and affected FRs).
 
-- Requirements assume current components (`Mind`, `Perception`, `MemoryCore`/`MemoryProvider`, agent skills, API façades)
-- Feasibility or impact table needs real module/class names
-- Requirements and code disagree — **stop and ask**
+Verify dimension 9 (**Execution / plan readiness**) in [requirements-review.md](requirements-review.md) before saving.
 
-Stay focused: grep and read files tied to the task domain in `yoda/` and `tests/`, not broad exploration.
+### 5. Refine `size` and set `plan_needed`
 
-### 3. Review requirements (checklist)
+Update `size` in `task.md` frontmatter and `plan_needed: yes | no` in `design.md` frontmatter:
 
-With all the above information collected, run the checklist in [requirements-review.md](requirements-review.md) **before** writing architecture. Record findings:
-
-- **Gap** — stop; propose FR patch in chat; do not proceed until user confirms; do not edit `requirements.md` unless the user asks.
-- **Conflict** — stop; resolve with the user; document the resolution in **Decisions made**.
-- **Pass** — no action.
-
-Summarize review in chat (short table: dimension → status → notes).
-
-
-### 4. Ask clarifying questions and resolve open items
-
-Before finalizing design, close gaps found in the review. Use **AskQuestion** when available; otherwise ask in chat.
-
-Typical topics:
-
-- Contract choices (new tool/skill vs extending an existing one; prompt vs code)
-- Persistent-state strategy and cleanup (Redis keys, ChromaDB collections, history)
-- IODA placement (which category a new class belongs to; how Integrations pass data between Operations)
-- Backward compatibility with stored conversations/profiles
-- Cross-task ownership (fix in this task vs follow-up TASK)
-
-**Stop and ask** when:
-
-- Requirements are contradictory or untestable
-- Multiple architectures would satisfy FRs with different cost/risk
-- A decision belongs in an ADR but none exists
-
-Resolved items go to **Decisions made** (table) and/or **Key decisions**; unresolved items stay in **Open questions** with owner and impact on FRs.
-
-You may proceed with **labeled assumptions** only after asking once; list them in **Decisions made** or a short note under **Solution overview**.
-
-### 5. Fill design.md
-
-Fill the pre-created `design.md`. If it doesn't exist in the resolved folder, ask the user to provide the template; do not create it yourself.
-
-#### Section rules
-
-**Solution overview** — one dense paragraph: approach + rationale. The agent should understand *what* without reading decisions yet.
-
-**Architecture** — mermaid diagram when multiple components interact; optional component table. Name each new/changed component with its **IODA category** (Integration / Core / Provider / Portal / Data / API) and respect naming (`*Core`, `*Provider`, `*Portal`).
-
-**Key decisions** — one `### Decision N:` per non-obvious choice:
-
-- **Context** / **Options** / **Choice:** (mandatory pattern from template)
-- Tie each decision to FR ids
-- Flag any decision with cross-task or architectural reach as an **ADR candidate** (handed off to the postmortem step)
-
-**Interfaces** — concrete method signatures, tool/skill schemas, DTO shapes, message contracts where they remove ambiguity for implementers.
-
-**System impact** — table: file/class → IODA category → change → FR. Populated at the file / class level: this table is **the source for the «Files & artifacts»** section of `plan.md`. Empty cells or aggregates like "mind changes" will make the plan unexecutable. Verify the change respects IODA hard rules (Operations never depend on other Operations/Integrations; the Integration passes data between Operations).
-
-**Decisions made (from requirements review)** — table for items clarified during review.
-
-**Open questions** — only what truly blocks `plan.md`; each item notes affected FRs. Empty section: `None.` when everything is closed.
-
-#### Task size
-
-Use the following guidelines as a baseline for estimating the task size, adjusting for the expected complexity of the affected business logic:
-
-- `XS` — 1-2 files, no persistent-state change, up to 2 FR
-- `S` — up to ~10 files, 3-5 FR
-- `M` — multiple IODA layers (Data + Core + Provider/Portal + Integration wiring), 6-10 FR
-- `L` — 10-15 FR, or a non-trivial persistent-state/migration concern, or more than one subsystem
-- `XL` — >15 FR, or clearly decomposed into `S`-`L` parts with their own requirements/design/plan/implement cycle
-
-#### Frontmatters
+| Size | Criteria | `plan_needed` | Next skill |
+|------|----------|---------------|------------|
+| `XS` | 1–2 prod files, ≤2 FRs, no state migration | `no` | **`implement-task`** |
+| `S` (linear) | ≤6 files, ≤4 FRs, single slice / obvious edit order in `System impact`, no multi-stage migration or wide constructor churn | `no` | **`implement-task`** (skip `create-plan`) |
+| `S` (complex) | Multi-stage ordering hazard, wide call-site churn, or persistent-state / `settings.json` migration | `yes` | **`create-plan`** |
+| `M` | Multiple IODA layers (`Data + Core + Provider/Portal + Integration`), 5–10 FRs | `yes` | **`create-plan`** |
+| `L` | >10 FRs, non-trivial migration, or cross-subsystem change | `yes` | **`create-plan`** |
+| `XL` | >15 FRs or clearly multi-deliverable | `n/a` | **`create-epic`** (use `design.md` as master-design seed) |
 
 ```yaml
 ---
 id: TASK-NNN
 doc: design
 updated: YYYY-MM-DD
+plan_needed: yes | no
 ---
 ```
 
-Set `updated` to today when saving. Set `size` in `task.md` to the estimated value.
-
-Keep the back-link line generated by the template (`← [[backlog/TASK-NNN-…/task|Back to task]] | […/requirements|Requirements]]`).
-
-#### Traceability
-
-Every FR-N should be traceable to at least one of: overview, architecture, a key decision, interfaces, or impact table. If an FR has no design hook, either add it or flag as requirements-only (e.g. pure prompt copy change) in the review summary.
+Keep the template back-link line (`← [[backlog/TASK-NNN-…/task|Back to task]] | [[…/requirements|Requirements]]`).
 
 ## Do not
 
-- Change backlog folder structure or create tasks without explicit instruction
-- Edit `requirements.md` unless the user asks (report gaps and proposed FR wording in chat instead)
-- Duplicate long FR prose into design
-- Design defensive machinery for intermediate states excluded by the epic's `internal_compat`; but never drop `external_contract` upgrade safety
-- Leave template placeholders (`Option A`, `Component A`, `Name`) in the final file
-- Start design when `requirements.md` is still a stub
-- Leave **System impact** empty or filled with aggregates like «mind changes» — `create-plan` cannot derive an artifact inventory from such rows
-- Place a class in violation of IODA (Operation depending on another Operation/Integration, wrong `*Core`/`*Provider`/`*Portal` naming)
-- Close design with **Open questions** that block plan execution; mark any remaining items as non-blocking with a one-line impact note
+- Edit `requirements.md` without user confirmation, or edit `plan.md` / `review.md` unless asked
+- Browse `doc/backlog/archive/`
+- Duplicate FR prose or write multi-screen test implementations inside `design.md`
+- Design shims for states excluded by `internal_compat: none`, or drop `external_contract` upgrade safety
+- Leave placeholders (`Option A`, `Component A`, `<yoda/...>`) or vague `System impact` rows
+- Place any class in violation of IODA hard rules
 
 ## Output
 
-When done, briefly report:
+**Cold mode (`run-task`):** when invoked by the `run-task` cold prompt, omit the chat review table and conversational summary; return **only** the structured block requested by that prompt (include `plan_needed: yes|no` in `gate`).
 
-1. Task id and path to `design.md`
-2. Requirements review summary (checklist dimensions → pass/gap, incl. IODA compliance)
-3. Key decisions recorded (count and one-line each); flag ADR candidates
-4. Open questions deferred to plan or follow-up (if any)
-5. Assumptions made (if any)
-6. Suggested updates to `requirements.md` (if review found gaps), without applying unless asked
-7. Plan readiness: **Open questions** = `None.` (or non-blocking) **and** «System impact» lists concrete files/classes with IODA categories → ready to invoke **create-plan**. Otherwise list what still needs to be closed.
-8. Size estimate: `XS` | `S` | `M` | `L` | `XL` — one-line rationale.
-    - `XS` → advise skipping plan; user may run **implement-task**
-    - `XL` → advise running **create-epic** with the produced `design.md` as an input
-    - `S`–`L` → advise running **create-plan**
+**Interactive mode:** briefly report:
+
+1. Task id, path to `design.md`, `size`, and `plan_needed` (`yes` | `no`)
+2. Compact requirements-review status (1–9) + any proposed `requirements.md` patch
+3. Key decisions (one-liners; flag ADR candidates) and any assumptions/deferred items
+4. Next skill: **`implement-task`** (`plan_needed: no`), **`create-plan`** (`plan_needed: yes`), or **`create-epic`** (`XL`)

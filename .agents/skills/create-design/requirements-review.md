@@ -70,21 +70,22 @@ Apply **before** writing or finalizing `design.md`. For each dimension, mark **P
 - Defaults stated (optional fields, fallback behavior, error path).
 - Backward compatibility explicitly specified where FRs mention legacy/stored behavior.
 
-### 9. Plan-readiness
+### 9. Execution / plan readiness
 
-Apply at the **end** of design work, before declaring `design.md` ready for `create-plan`.
+Apply at the **end** of design work, before declaring `design.md` ready for `implement-task` (`plan_needed: no`) or `create-plan` (`plan_needed: yes`).
 
-- «System impact» contains concrete paths/classes **with IODA categories** (not vague phrases like "mind changes", "memory updated").
-- Each FR-N has at least one artifact in the impact table — otherwise the plan cannot derive steps.
-- «Open questions» = `None.` or marked non-blocking with the FRs/steps they do not affect.
-- Interface snippets are concrete (no `Component A`, `Option A`, `field: str` without fields).
-- Persistent-state / rollout / rollback considerations are implied or explicitly recorded (needed for `Pre-flight` and `Rollback` in plan).
+- «System impact» contains concrete paths/classes **with `IODA` categories and `Op` (`create | edit | delete | rename`)** — no vague phrases like "mind changes" or "memory updated".
+- Each FR-N has at least one artifact in the impact table (unless explicitly flagged as requirements-only).
+- «Open questions» = `None.` or marked non-blocking with owner and affected FRs.
+- Interface snippets are concrete (no `Component A`, `Option A`, `field: str` placeholders) and concise (signatures + invariants, not test code dumps).
+- Persistent-state / rollout / rollback considerations are recorded when applicable.
+- Frontmatter sets `plan_needed: no` (linear `XS`/`S`) or `plan_needed: yes` (`M`/`L` or multi-stage `S`).
 
-**Gap signals:** "backend changes" as one impact row; "align with the team" in Open questions without owner; FR without a matching impact row; decorative snippet without a concrete contract.
+**Gap signals:** "backend changes" as one impact row; missing `Op` column; "align with the team" in Open questions without owner; FR without a matching impact row; decorative snippet without a concrete contract.
 
-## Review output template
+## Review output template (interactive mode only)
 
-Use in chat before filling design:
+Use in chat before filling design (omit in `run-task` cold-agent mode):
 
 | Dimension | Status | Notes |
 |-----------|--------|-------|
@@ -96,11 +97,11 @@ Use in chat before filling design:
 | IODA compliance | … | |
 | Traceability | … | |
 | Unambiguity | … | |
-| Plan-readiness | … | only when finalizing `design.md` |
+| Execution / plan readiness | … | when finalizing `design.md` |
 
 **Actions:**
 
-- **Gap** → ask user or suggest FR patch (do not edit `requirements.md` unless asked).
+- **Gap** → ask user or suggest FR patch (do not edit `requirements.md` unless confirmed).
 - **Conflict** → resolve with user; record in design **Decisions made**.
 - All **Pass** (1–8) → proceed to fill `design.md`.
-- **Plan-readiness Pass** → `design.md` ready to hand off to `create-plan`.
+- **Execution / plan readiness Pass** → `design.md` ready for `implement-task` (`plan_needed: no`) or `create-plan` (`plan_needed: yes`).

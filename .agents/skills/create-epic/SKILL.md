@@ -99,7 +99,7 @@ Decomposition and integration boundary are **chosen together** — they are coup
 
 **Stop and wait for explicit user approval** of one option (or a user-specified variant). Do not proceed to steps 3–6 until approved.
 
-**After approval:** record the chosen profile in `epic.md` **`## Delivery profile`** (and `branch:` frontmatter when using `epic-branch`). Keep the two compatibility horizons separate: `internal_compat` governs states *between member tasks*; `external_contract` governs the epic's obligation to already-deployed/persisted state at merge and is always in force regardless of `internal_compat`. Downstream `create-requirements` / `create-design` / `create-plan` read this block.
+**After approval:** record the chosen profile in `epic.md` **`## Delivery profile`** (set `branch:` frontmatter when using `epic-branch`; clear `branch:` frontmatter and omit `## Shared branch` when using `trunk-based` or `sequential-branches`). Keep the two compatibility horizons separate: `internal_compat` governs states *between member tasks*; `external_contract` governs the epic's obligation to already-deployed/persisted state at merge and is always in force regardless of `internal_compat`. Downstream `create-requirements` / `create-design` / `create-plan` read this block.
 
 For most layered epics, the recommended default is cutting by **dependency layer**, not by user-facing feature:
 
@@ -124,10 +124,10 @@ For every task, record:
 
 Keep tasks balanced: split anything that would be `XL`; merge trivially-coupled `XS` slices only if they share the same layer.
 
-Resolve the next free `TASK-NNN` ids before presenting:
+Resolve the next free `TASK-NNN` ids by scanning folder names across both active and archived backlog (directory names only — never open archived files):
 
 ```bash
-grep -rh '^id: TASK-' doc/backlog/*/task.md | sort
+ls -1d doc/backlog/TASK-* doc/backlog/archive/TASK-* 2>/dev/null | sed -E 's|.*/(TASK-[0-9]+).*|\1|' | sort -u
 ```
 
 ### 4. Define ordering and value
@@ -146,11 +146,11 @@ Present the full draft decomposition concisely: the task table (id, title, size,
 
 After the task set is approved:
 
-1. **Fill `epic.md`** — the **Decomposition** section (principle aligned with `decomposition_principle`, task table, dependency mermaid, milestone, parallelisation). Leave **Member tasks (live rollup)** as-is. Bump `updated` in frontmatter. For `sequential-branches` / release-per-checkpoint, include the `Branch`/`Checkpoint` column and the reference from `## Delivery profile`.
+1. **Fill `epic.md`** — the **Decomposition** section (principle aligned with `decomposition_principle`, task table, dependency mermaid, milestone, parallelisation). Leave **Member tasks (live rollup)** as-is. Set `status: in-progress` (if `todo`) and bump `updated` in frontmatter. For `sequential-branches` / release-per-checkpoint, include the `Branch`/`Checkpoint` column and the reference from `## Delivery profile`.
 
-2. **Create each member task folder** under `doc/backlog/TASK-NNN-slug/` with the same file set and frontmatter stubs as [`new-task.md`](../../../doc/templates/new-task.md) would produce for an epic member:
+2. **Create each member task folder** under `doc/backlog/TASK-NNN-slug/` with the exact file set and frontmatter stubs [`new-task.md`](../../../doc/templates/new-task.md) produces for an epic member:
    - `task.md` — frontmatter: `id`, `epic: EPIC-NNN`, `title`, `status: todo`, `priority`, `size`, dates, `tags`
-   - `requirements.md`, `design.md`, `plan.md` — stub bodies and frontmatter from the template; epic-member `plan.md` keeps `branch:` empty and includes the shared-epic-branch pre-flight line
+   - `requirements.md`, `design.md`, `plan.md`, **`review.md`** — stub bodies and frontmatter from [`new-task.md`](../../../doc/templates/new-task.md); epic-member `plan.md` keeps `branch:` empty and sets the pre-flight branch line per the epic's `Delivery profile`
 
 3. **Fill each `task.md`** from the approved decomposition:
    - **Description** — one paragraph (what and why)
@@ -159,7 +159,7 @@ After the task set is approved:
    - **Dependencies** — Depends on / Blocks by `TASK-NNN`
    - **size** in frontmatter
 
-Leave `requirements.md`, `design.md`, and `plan.md` as template stubs — the per-task pipeline (`create-requirements` → …) fills them.
+Leave `requirements.md`, `design.md`, `plan.md`, and `review.md` as template stubs — the per-task pipeline (`run-task` or `create-requirements` → …) fills them.
 
 ## Do not
 

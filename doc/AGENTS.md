@@ -59,11 +59,11 @@ Always start with `task.md` — it links to the rest.
 
 | Artifact | Role |
 | -------- | ---- |
-| `task.md` | Entry point: scope, status, dependencies, links |
-| `requirements.md` | FR-N functional requirements and acceptance criteria |
-| `design.md` | Architecture, interfaces, decisions for this task |
-| `plan.md` | Implementation contract: stages, steps, FR traceability |
-| `review.md` | Plan-compliance gate: `verdict`, findings, follow-ups |
+| `task.md` | Entry point: scope, status, `size`, dependencies, settled decisions |
+| `requirements.md` | FR-N functional requirements and acceptance criteria (+ `System impact` on `XS` fast-track) |
+| `design.md` | Architecture, interfaces, decisions, `System impact` inventory, `plan_needed` flag |
+| `plan.md` | Slim execution checklist (`M`/`L` and complex `S`): stages, steps, `last_step`, FR coverage |
+| `review.md` | Plan/contract-compliance gate: `verdict`, findings, follow-ups |
 | `implementation-notes.md` | Optional execution log: incidents, workarounds, ADR candidates |
 | `EPIC-NNN/epic.md` | Epic goal, decomposition, delivery profile, live rollup |
 | `EPIC-NNN/design.md` | Epic master design — cross-cutting architecture (active epics) |
@@ -79,6 +79,7 @@ from this file** — suggest the user to invoke the matching skill.
 
 | Phase | Skill |
 | ----- | ----- |
+| Explore / shape idea | `explore-task` |
 | Decompose epic | `create-epic` |
 | Full per-task pipeline | `run-task` |
 | Requirements | `create-requirements` |
@@ -88,19 +89,24 @@ from this file** — suggest the user to invoke the matching skill.
 | Review | `review-task` |
 | Close | `close-task` |
 
-Per-task flow: `create-requirements` → `create-design` → `create-plan` →
-`implement-task` → `review-task` → `close-task`. `run-task` dispatches that
-flow, one fresh agent per phase. A request that names a single phase still
-runs that phase skill. Epic members: run `create-epic` first, then the
-per-task flow for each member.
+### Adaptive tracks (by `size` and `plan_needed`)
+
+- **Explore first (optional):** `explore-task` investigates code, settles observable trade-offs in chat, and can scaffold a `TASK-NNN` folder.
+- **`XS` fast-track:** `create-requirements` (includes `## System impact`) → `implement-task` → `review-task` → `close-task`.
+- **`S` direct track (`plan_needed: no` in `design.md`):** `create-requirements` → `create-design` → `implement-task` → `review-task` → `close-task`.
+- **Full track (`M`, `L`, or `S` with `plan_needed: yes`):** `create-requirements` → `create-design` → `create-plan` → `implement-task` → `review-task` → `close-task`.
+- **Epic (`XL` or multi-task initiative):** `create-epic` first, then the per-task flow for each member.
+- `run-task` dispatches the appropriate track automatically, one fresh agent per phase. Naming a single phase skill always runs that phase.
 
 ## Templates & frontmatter
 
 Authoritative stubs and frontmatter: `templates/new-task.md`, `templates/new-epic.md`,
-`templates/new-adr.md`. Create new tasks/epics from these templates — do not hand-roll
-folder layouts. Templater prompts default to the next free numeric ID by scanning
-folder/file names under `backlog/` (including `archive/`) or `design/decisions/`;
-colliding IDs are rejected.
+`templates/new-adr.md`. Create new tasks/epics from these templates in Obsidian or via
+`explore-task` / `create-epic` — do not hand-roll ad-hoc layouts. If an existing task
+folder is missing a sibling stub (`requirements.md`, `design.md`, `plan.md`, `review.md`),
+pipeline skills initialize it from `templates/new-task.md`. ID scans check folder/file
+names under `backlog/` (including `archive/` names only, never opening archived content)
+or `design/decisions/`; colliding IDs are rejected.
 
 ## Vault invariants
 

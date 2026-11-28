@@ -35,9 +35,10 @@ if (_adrIds.used.has(numInt)) {
   return;
 }
 
-const id     = "ADR-" + String(numInt).padStart(3, "0");
-const path   = "design/decisions/" + id + "-" + name;
-const title  = name.replace(/-/g, " ");
+const slug  = name.trim().replace(/\s+/g, "-");
+const id    = "ADR-" + String(numInt).padStart(3, "0");
+const path  = "design/decisions/" + id + "-" + slug;
+const title = slug.replace(/-/g, " ");
 const today  = tp.date.now("YYYY-MM-DD");
 
 await tp.file.move(path);

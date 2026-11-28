@@ -35,11 +35,12 @@ if (_epicIds.used.has(numInt)) {
   return;
 }
 
+const slug   = name.trim().replace(/\s+/g, "-");
 const id     = "EPIC-" + String(numInt).padStart(3, "0");
-const folder = "backlog/" + id + "-" + name;
-const title  = name.replace(/-/g, " ");
+const folder = "backlog/" + id + "-" + slug;
+const title  = slug.replace(/-/g, " ");
 const today  = tp.date.now("YYYY-MM-DD");
-const branch = "feat/" + id + "-" + name;
+const branch = "feat/" + id + "-" + slug;
 const fence  = String.fromCharCode(96).repeat(3);
 
 await tp.file.move(folder + "/epic");
@@ -147,7 +148,7 @@ tR += [
   "",
   "| ID | Title | Size | Deliverable |",
   "|----|-------|------|-------------|",
-  "| [[TASK-NNN-slug/task\\|TASK-NNN]] | title | S/M/L | what ships |",
+  "| [[backlog/TASK-NNN-slug/task\\|TASK-NNN]] | title | S/M/L | what ships |",
   "",
   "**Dependency graph:**",
   "",
