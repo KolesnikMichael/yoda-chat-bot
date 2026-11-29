@@ -5,8 +5,8 @@ title: "admin notify critical errors"
 status: todo
 priority: medium
 size: 
-created: 2026-11-27
-updated: 2026-11-27
+created: 2026-11-29
+updated: 2026-11-29
 tags: []
 ---
 
@@ -41,12 +41,20 @@ There is no admin identity in `settings.json` and no outbound path that messages
 - Repeated identical failures must not spam the admin. The dedup key is a design question; how long a duplicate is suppressed is a requirements question.
 - A failure of the admin notification itself must not break the caller: the user turn, a scheduled job, or maintenance.
 
+## Scope boundary
+
+**In scope:**
+- 
+
+**Out of scope:**
+- 
+
 ## Related documents
 
-- [[backlog/TASK-024-admin notify critical errors/requirements|requirements]] — requirements and acceptance criteria
-- [[backlog/TASK-024-admin notify critical errors/design|design]] — architectural solution
-- [[backlog/TASK-024-admin notify critical errors/plan|plan]] — implementation plan
-- [[backlog/TASK-024-admin notify critical errors/review|review]] — plan-compliance gate (verdict + findings)
+- [[backlog/TASK-024-admin-notify-critical-errors/requirements|requirements]] — requirements and acceptance criteria
+- [[backlog/TASK-024-admin-notify-critical-errors/design|design]] — architectural solution
+- [[backlog/TASK-024-admin-notify-critical-errors/plan|plan]] — implementation plan
+- [[backlog/TASK-024-admin-notify-critical-errors/review|review]] — plan-compliance gate (verdict + findings)
 
 ## Dependencies
 

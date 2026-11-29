@@ -1,14 +1,14 @@
 ---
 id: TASK-025
 doc: review
-updated: 2026-11-27
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-025: carry tool substance into delivery — Review
 
-← [[backlog/TASK-025-carry tool substance into delivery/task|Back to task]] | [[backlog/TASK-025-carry tool substance into delivery/plan|Plan]]
+← [[backlog/TASK-025-carry-tool-substance-into-delivery/task|Back to task]] | [[backlog/TASK-025-carry-tool-substance-into-delivery/design|Design]] | [[backlog/TASK-025-carry-tool-substance-into-delivery/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

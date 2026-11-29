@@ -1,14 +1,14 @@
 ---
 id: TASK-024
 doc: review
-updated: 2026-11-27
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-024: admin notify critical errors — Review
 
-← [[backlog/TASK-024-admin notify critical errors/task|Back to task]] | [[backlog/TASK-024-admin notify critical errors/plan|Plan]]
+← [[backlog/TASK-024-admin-notify-critical-errors/task|Back to task]] | [[backlog/TASK-024-admin-notify-critical-errors/design|Design]] | [[backlog/TASK-024-admin-notify-critical-errors/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 
