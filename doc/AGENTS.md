@@ -96,7 +96,7 @@ from this file** — suggest the user to invoke the matching skill.
 - **`S` direct track (`plan_needed: no` in `design.md`):** `create-requirements` → `create-design` → `implement-task` → `review-task` → `close-task`.
 - **Full track (`M`, `L`, or `S` with `plan_needed: yes`):** `create-requirements` → `create-design` → `create-plan` → `implement-task` → `review-task` → `close-task`.
 - **Epic (`XL` or multi-task initiative):** `create-epic` first, then the per-task flow for each member.
-- `run-task` dispatches the appropriate track automatically, one fresh agent per phase. Naming a single phase skill always runs that phase.
+- `run-task` dispatches the appropriate track automatically, one fresh agent per phase, offering a 3-bucket model selector upfront (`Specs & Design`, `Plan, Code & Close`, `Independent Review`). Naming a single phase skill always runs that phase.
 
 ## Templates & frontmatter
 

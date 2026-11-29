@@ -3,25 +3,26 @@ name: run-task
 description: >-
   Runs one backlog task through the adaptive skill pipeline
   (create-requirements → [create-design → [create-plan →]] implement-task →
-  review-task → close-task), one fresh subagent per phase, routing XS and
-  linear S tasks onto fast tracks automatically. Use when the user asks to
-  run, deliver, or take a task end to end, turnkey, or "под ключ", or names
-  run-task with a task folder or TASK-NNN. Do not use when the user names a
-  single phase skill.
+  review-task → close-task), one fresh subagent per phase, with upfront
+  3-bucket model selection (Specs & Design, Plan/Code/Close, Independent
+  Review) and automatic fast-tracks for XS and linear S tasks. Use when the
+  user asks to run, deliver, or take a task end to end, turnkey, or "под ключ",
+  or names run-task with a task folder or TASK-NNN. Do not use when the user
+  names a single phase skill.
 ---
 
 # Run Task
 
-Dispatch one backlog task through the phase skills using **one fresh cold subagent per phase**. This dispatcher never writes requirements, design, plans, code, or reviews itself — it initializes missing stub files if needed, routes across adaptive tracks (`XS` fast-track, `S` direct, `Full`), enforces structural gates, stops **only** on genuine blocking / observable questions, and forwards settled decisions cleanly.
+Dispatch one backlog task through the phase skills using **one fresh cold subagent per phase**. This dispatcher never writes requirements, design, plans, code, or reviews itself — it initializes missing stub files if needed, lets the user assign subagent models across three cognitive buckets (including cross-family independent review), routes across adaptive tracks (`XS` fast-track, `S` direct, `Full`), enforces structural gates, stops **only** on genuine blocking / observable questions, and forwards settled decisions cleanly.
 
-| Phase | Skill | When it runs |
-|-------|-------|--------------|
-| Requirements | [create-requirements](../create-requirements/SKILL.md) | Always |
-| Design | [create-design](../create-design/SKILL.md) | `S`, `M`, `L` (skipped when `requirements` sizes task as `XS` with `## System impact`) |
-| Plan | [create-plan](../create-plan/SKILL.md) | `M`, `L`, or `S` with `plan_needed: yes` (skipped when `design.md` has `plan_needed: no`) |
-| Implement | [implement-task](../implement-task/SKILL.md) | Always |
-| Review | [review-task](../review-task/SKILL.md) | Always (records `verdict: waived` if user explicitly waived review) |
-| Close | [close-task](../close-task/SKILL.md) | After `review-task` passes |
+| Phase | Skill | Model bucket | When it runs |
+|-------|-------|--------------|--------------|
+| Requirements | [create-requirements](../create-requirements/SKILL.md) | **1. Specs & Design** | Always |
+| Design | [create-design](../create-design/SKILL.md) | **1. Specs & Design** | `S`, `M`, `L` (skipped when `requirements` sizes task as `XS` with `## System impact`) |
+| Plan | [create-plan](../create-plan/SKILL.md) | **2. Plan, Code & Close** | `M`, `L`, or `S` with `plan_needed: yes` (skipped when `design.md` has `plan_needed: no`) |
+| Implement | [implement-task](../implement-task/SKILL.md) | **2. Plan, Code & Close** | Always (incl. `verdict: fix` rounds) |
+| Review | [review-task](../review-task/SKILL.md) | **3. Independent Review** | Always (records `verdict: waived` if user explicitly waived review) |
+| Close | [close-task](../close-task/SKILL.md) | **2. Plan, Code & Close** | After `review-task` passes |
 
 Vault layout: [doc/AGENTS.md](../../../doc/AGENTS.md). IODA and tests: [AGENTS.md](../../../AGENTS.md).
 
@@ -44,18 +45,26 @@ ls -d doc/backlog/TASK-{NNN}-*
 - An epic has no decomposition yet (`create-epic`).
 - If the user asks to run *through* a named phase (e.g. «до дизайна включительно»), run the chain only up to that phase and stop.
 
-## Prerequisites & auto-stub setup
+## Prerequisites, auto-stub setup & model selection
 
 1. **`task.md` exists and is filled** (not a blank template stub). If `task.md` is a stub, stop and advise filling it or running **`explore-task`** first.
 2. **Ensure sibling stubs exist:** if any of `requirements.md`, `design.md`, `plan.md`, or `review.md` is missing in the task folder, create the missing stub(s) matching [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before launching phase subagents — do **not** stop to ask the user for template files.
-3. **Already-filled upstream artifacts:** if `requirements.md`, `design.md`, or `plan.md` is already filled when its phase is reached, ask once whether to **keep** existing filled artifacts (verify mechanical gate and continue from the next needed phase) or **rerun** them. When rerunning an upstream phase downshifts the track so `create-design` (`XS` fast-track) or `create-plan` (`plan_needed: no`) is skipped, reset any stale downstream `design.md` / `plan.md` back to its blank [`new-task.md`](../../../doc/templates/new-task.md) stub before spawning `implement-task`.
+3. **Select subagent models across 3 role buckets (+ already-filled artifact check in one `AskQuestion`):**
+   - Inspect the live `<available_subagent_models>` list in the current session context (never hardcode model names — the catalog changes dynamically). Always display **human-readable model names** in `AskQuestion` labels and chat text (never raw kebab-case slugs unless the user wrote kebab-case).
+   - **Zero-click bypass:** if the user's invoking message already specified models (e.g. «на текущей модели» → inherit for all buckets; «на Claude» → latest available slug of that family; or explicit per-role models), resolve directly without asking. If a user-named model is absent from `<available_subagent_models>`, **stop**, report it as unavailable, and list the available models — never substitute silently.
+   - **Otherwise, present one `AskQuestion` form** before spawning the first phase (if `requirements.md` / `design.md` / `plan.md` are already filled, include the **Keep vs Rerun** question in this same form; omit Bucket 1 if keeping already-filled specs+design):
+     - **Bucket 1 — Specs & Design (`create-requirements`, `create-design`):** put a frontier high-reasoning flagship first with `(Recommended)`, followed by `"Current session model"` and the remaining available models. *(If `task.md` already has `size: XS`, note in the prompt that `design` will be skipped on the `XS` fast-track.)*
+     - **Bucket 2 — Plan, Code & Close (`create-plan`, `implement-task`, `close-task`):** put a fast, strong coding model first with `(Recommended)` (or `"Current session model"` on `XS`), followed by the remaining available models.
+     - **Bucket 3 — Independent Review (`review-task`):** put a frontier high-reasoning flagship **from a different model family than Bucket 2's top recommendation** first with `(Recommended — cross-family review)`, followed by `"Current session model"` and the remaining available models. *(Omit Bucket 3 if the user already explicitly waived review.)*
+   - When rerunning an upstream phase downshifts the track so `create-design` (`XS` fast-track) or `create-plan` (`plan_needed: no`) is skipped, reset any stale downstream `design.md` / `plan.md` back to its blank [`new-task.md`](../../../doc/templates/new-task.md) stub before spawning `implement-task`.
 4. **Pre-implement tree check:** before spawning `implement-task`, run `git status`. Untracked/modified `*.md` under the current task folder (and active `doc/backlog/EPIC-{NNN}-*/` if epic member), plus in-progress edits to files listed in the task's `System impact` / `Stages` when resuming or entering a `verdict: fix` round, are expected. Any unrelated dirty path → stop and ask before spawning `implement-task`.
 
 ## Dispatcher rules
 
 - Launch phases sequentially — never in parallel.
-- Every new phase spawns a **brand-new** subagent (`Task` with `subagent_type="generalPurpose"`). Never `resume` a prior phase's subagent into the next phase.
-- `resume` **only** the subagent that asked a `blocking` question, after the user answers.
+- Every new phase spawns a **brand-new** subagent (`Task` with `subagent_type="generalPurpose"`), passing `model: "<resolved-slug>"` from that phase's bucket (omit `model` when `"Current session model"` was selected). This also applies to fresh `implement-task` (Bucket 2) and `review-task` (Bucket 3) spawns on `verdict: fix` rounds.
+- Never `resume` a prior phase's subagent into the next phase.
+- `resume` **only** the subagent that asked a `blocking` question, after the user answers — **do NOT pass `model` when `resume` is set** (`Task` automatically reuses that subagent's original model and rejects `model` + `resume` together).
 - Never invent answers to `blocking` / `observable: yes` questions — show them verbatim and wait.
 - Never pass prose summaries of earlier phases or diffs in the cold prompt. Forward **only**:
   1. **User-decision log** (verbatim user answers/confirmations)
@@ -157,7 +166,7 @@ Check structure only — do not re-judge prose quality in the dispatcher:
 
 When `close-task` finishes, report concisely:
 
-1. Track executed (`XS` fast-track / `S` direct / `Full`) + phase gate results (and fix rounds, if any)
+1. Track executed (`XS` fast-track / `S` direct / `Full`), models used per bucket (human-readable names), and phase gate results (incl. fix rounds, if any)
 2. `task.md` status, `review.md` verdict, and `pytest` status
 3. Internal assumptions (`observable: no`) auto-accepted along the run (one bullet each, for visibility)
 4. Commits (yes/no) + any follow-up proposals from `close-task`
