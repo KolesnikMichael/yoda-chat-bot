@@ -8,7 +8,7 @@ branch:
 
 # TASK-013: chroma drop on delete user data — Implementation plan
 
-← [[backlog/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]] | [[backlog/TASK-013-chroma-drop-on-delete-user-data/requirements|Requirements]] | [[backlog/TASK-013-chroma-drop-on-delete-user-data/design|Design]]
+← [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]] | [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|Requirements]] | [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design|Design]]
 
 ## Overview
 
@@ -30,8 +30,8 @@ branch:
 
 Read before step 1.1:
 
-- [[backlog/TASK-013-chroma-drop-on-delete-user-data/requirements|requirements]] — FR-1…FR-4 and acceptance criteria
-- [[backlog/TASK-013-chroma-drop-on-delete-user-data/design|design]] — Architecture, Decisions 1–6, Interfaces, System impact
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|requirements]] — FR-1…FR-4 and acceptance criteria
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design|design]] — Architecture, Decisions 1–6, Interfaces, System impact
 - [[EPIC-001-chat-context-management/epic|EPIC-001]] — Delivery profile (`internal_compat: none`, `external_contract: migrate-on-merge`, shared branch `feat/EPIC-001-chat-context-management`). TASK-013 depends on TASK-008 and is not on the path to TASK-009.
 - [[EPIC-001-chat-context-management/chat_context_management#Summary store]] — one collection per chat; `VectorProvider` owns lifecycle
 - [[EPIC-001-chat-context-management/chat_context_management#Security baseline]] — drop the collection as a unit; do not read document text
@@ -78,7 +78,7 @@ No edits to `MemoryProvider`, `Maintenance`, `SummaryStoreSettings`, `settings.j
 
 ### Stage 1: Drop one persistent collection
 
-**Goal:** `VectorProvider.delete_collection` removes exactly `collection_name(chat_id)` on the persistent client, returns whether a collection was removed, and leaves every other `VectorProvider` method unchanged (FR-1, [[design#Decision 1: Drop the collection by collection_name, no-op when absent]]).
+**Goal:** `VectorProvider.delete_collection` removes exactly `collection_name(chat_id)` on the persistent client, returns whether a collection was removed, and leaves every other `VectorProvider` method unchanged (FR-1, [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design#Decision 1: Drop the collection by collection_name, no-op when absent]]).
 
 - [x] **1.1** Add `delete_collection` and lock it with persistent-client tests
   - Files: `tests/test_vector_provider.py`, `yoda/mind/memory/vector.py`
@@ -124,11 +124,11 @@ No edits to `MemoryProvider`, `Maintenance`, `SummaryStoreSettings`, `settings.j
 
 ### Stage 3: Deletion warning matches the private-chat erase
 
-**Goal:** Both warning surfaces name private-chat summary narratives and state that group-chat history and group-chat summary collections are not cleared. YAML frontmatter stays as it is (FR-4, [[design#Decision 6: Warning copy only; frontmatter unchanged]]).
+**Goal:** Both warning surfaces name private-chat summary narratives and state that group-chat history and group-chat summary collections are not cleared. YAML frontmatter stays as it is (FR-4, [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design#Decision 6: Warning copy only; frontmatter unchanged]]).
 
 - [x] **3.1** Replace the workflow bullet and the example question
   - Files: `tests/test_skill_catalog.py`, `yoda/mind/agent/skills/specs/manage_user_data.md`
-  - Action: Skill spec. Write `test_manage_user_data_delete_warning` first (red), then edit the spec until green. Load the production spec with `SkillCatalog.load_skill(PRODUCTION_SKILLS_DIR, "manage_user_data")` and the catalog summary with `SkillCatalog.load_catalog(PRODUCTION_SKILLS_DIR)`. Assert `summary.public is False`, `spec.name == "manage_user_data"`, and `spec.tools == ["get_user_data", "delete_user_data", "ask_user"]`. Assert `spec.instructions` contains `private-chat summary narratives stored for later recall`, `Group-chat history is not cleared`, and `group-chat summary collections are not dropped`, and does not contain `everything across all chats`. Then replace only the workflow **Delete data** bullet and the example `ask_user` question with the two strings in [[design#Delete warning text]]. Leave the YAML frontmatter byte-for-byte, including `description`, `purpose`, `when_to_use`, `do_not_use_when`, and `selection_examples`.
+  - Action: Skill spec. Write `test_manage_user_data_delete_warning` first (red), then edit the spec until green. Load the production spec with `SkillCatalog.load_skill(PRODUCTION_SKILLS_DIR, "manage_user_data")` and the catalog summary with `SkillCatalog.load_catalog(PRODUCTION_SKILLS_DIR)`. Assert `summary.public is False`, `spec.name == "manage_user_data"`, and `spec.tools == ["get_user_data", "delete_user_data", "ask_user"]`. Assert `spec.instructions` contains `private-chat summary narratives stored for later recall`, `Group-chat history is not cleared`, and `group-chat summary collections are not dropped`, and does not contain `everything across all chats`. Then replace only the workflow **Delete data** bullet and the example `ask_user` question with the two strings in [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design#Delete warning text]]. Leave the YAML frontmatter byte-for-byte, including `description`, `purpose`, `when_to_use`, `do_not_use_when`, and `selection_examples`.
   - Verify: `.venv/bin/python -m pytest tests/test_skill_catalog.py::test_manage_user_data_delete_warning tests/test_skill_catalog.py::test_production_public_summaries_excludes_manage_user_data`
   - Commit: `feat(TASK-013): 3.1 warn about private-chat summaries only`
 
@@ -191,7 +191,7 @@ Execute in this order. Stage 3 does not read Stage 2's code; it stays after Stag
 - [x] FR-1…FR-4 acceptance criteria pass
 - [x] Full suite green: `.venv/bin/python -m pytest`
 - [x] IODA + coding guidelines (root `AGENTS.md`, `coding_behavior.md`) respected: Chroma stays inside `VectorProvider`; the tool calls the injected provider; no new Integration, Core, Data, or API type
-- [x] `manage_user_data.md` workflow bullet and example question match [[design#Delete warning text]]; YAML frontmatter unchanged
+- [x] `manage_user_data.md` workflow bullet and example question match [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design#Delete warning text]]; YAML frontmatter unchanged
 - [x] No startup orphan sweep, no group-collection drop, `encrypt` / `decrypt` unchanged
 - [x] No new ADR (collection lifecycle stays on `VectorProvider`, per design)
 - [x] `task.md`: `status: done`, `updated:` the close-out date

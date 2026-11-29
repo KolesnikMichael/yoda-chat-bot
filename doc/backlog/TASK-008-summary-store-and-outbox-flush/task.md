@@ -68,4 +68,4 @@ Compression never blocks on the vector store — the outbox pattern lands in TAS
 
 **Reconciliation (design Decision 6):** complete Chroma records are never deleted at startup. Only incomplete records (missing document or embedding) are removed when no outbox entry remains for retry. `Chat.history` is audit only.
 
-**Follow-up:** drop `chat_{chat_id}` Chroma collections when a chat/user is deleted — tracked as [[TASK-013-chroma-drop-on-delete-user-data/task|TASK-013]].
+**Follow-up:** drop `chat_{chat_id}` Chroma collections when a chat/user is deleted — tracked as [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|TASK-013]].

@@ -6,7 +6,7 @@ status: done
 priority: medium
 size: S
 created: 2026-07-19
-updated: 2026-11-28
+updated: 2026-11-29
 tags:
   - chat-context
   - privacy
@@ -46,10 +46,10 @@ Part of the Chat Context Management chain — see [[EPIC-001-chat-context-manage
 
 ## Related documents
 
-- [[requirements]] — requirements and acceptance criteria
-- [[design]] — architectural solution
-- [[plan]] — implementation plan
-- [[review]] — plan-compliance gate (verdict + findings)
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|requirements]] — requirements and acceptance criteria
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/design|design]] — architectural solution
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/plan|plan]] — implementation plan
+- [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/review|review]] — plan-compliance gate (verdict + findings)
 - [[EPIC-001-chat-context-management/epic|EPIC-001]] — epic decomposition and master design
 - [[TASK-008-summary-store-and-outbox-flush/task|TASK-008]] — originating deferral
 

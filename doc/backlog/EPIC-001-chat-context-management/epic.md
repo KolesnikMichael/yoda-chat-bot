@@ -66,7 +66,7 @@ schema → ingest behaviour → pure Core algorithms → Maintenance shell → s
 | [[TASK-008-summary-store-and-outbox-flush/task\|TASK-008]] | summary store and outbox flush | M | Chroma, embeddings, `flush_summary_outbox` |
 | [[TASK-009-recall-conversation-skill/task\|TASK-009]] | recall conversation skill | S | agent skill `recall_conversation` |
 | [[TASK-011-inline-summary-excess-rebalance/task\|TASK-011]] | inline summary excess rebalance | S | excess → `max` when inline summary count exceeds cap (follow-up from TASK-006) |
-| [[TASK-013-chroma-drop-on-delete-user-data/task\|TASK-013]] | chroma drop on delete user data | S | drop `chat_{user_id}` Chroma collection from `delete_user_data` (follow-up from TASK-008) |
+| [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task\|TASK-013]] | chroma drop on delete user data | S | drop `chat_{user_id}` Chroma collection from `delete_user_data` (follow-up from TASK-008) |
 
 **Dependency graph:**
 

@@ -6,7 +6,7 @@ updated: 2026-11-28
 
 # TASK-013: chroma drop on delete user data — Design
 
-← [[backlog/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]] | [[backlog/TASK-013-chroma-drop-on-delete-user-data/requirements|Requirements]]
+← [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]] | [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|Requirements]]
 
 ## Solution overview
 
@@ -58,42 +58,42 @@ No new Integration, Core, Data, or API type. Chroma stays inside `VectorProvider
 
 ### Decision 1: Drop the collection by `collection_name`, no-op when absent
 
-**Context:** [[requirements|FR-1]] and `external_contract: migrate-on-merge`. Chroma's `ClientAPI.delete_collection(name)` raises `ValueError` when the name is missing. `list_stored_records` already returns `[]` without creating a collection when `_collection_exists` is false. Startup orphan sweep, group-chat drops, and document decryption are out of scope.
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-1]] and `external_contract: migrate-on-merge`. Chroma's `ClientAPI.delete_collection(name)` raises `ValueError` when the name is missing. `list_stored_records` already returns `[]` without creating a collection when `_collection_exists` is false. Startup orphan sweep, group-chat drops, and document decryption are out of scope.
 **Options:** (A) `client.delete_collection` and catch every error as a no-op; (B) `_collection_exists`, then `delete_collection(name=collection_name(chat_id))`, return whether a collection was removed; (C) delete ids inside the collection and leave the empty collection.
 **Choice:** B. Absent → return `False` and do not call the client (so the absent path does not raise and does not `get_or_create`). Present → `delete_collection` on the same `PersistentClient`, then return `True`. Any error from that call propagates. Other methods stay as they are, so a later `list_stored_records` on a dropped chat stays empty and does not recreate the collection. A second `VectorProvider` on the same `persist_directory` sees the drop because it is a client delete, not a handle discard. Not an ADR candidate: collection lifecycle already belongs to `VectorProvider` in the master design.
 **FR:** FR-1
 
 ### Decision 2: Redis and forget stay first; success waits on the drop
 
-**Context:** [[requirements|FR-2]]. Order of Redis deletes, `forget_conversation`, and `delete_collection` is a design choice. A successful return must have dropped `user_id` and must still have run `forget_conversation(user_id)`. Unflushed outbox entries disappear with `forget_conversation`. Interleaving with a flush that already holds the `Conversation` is out of scope (no new lock).
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-2]]. Order of Redis deletes, `forget_conversation`, and `delete_collection` is a design choice. A successful return must have dropped `user_id` and must still have run `forget_conversation(user_id)`. Unflushed outbox entries disappear with `forget_conversation`. Interleaving with a flush that already holds the `Conversation` is out of scope (no new lock).
 **Options:** (A) drop Chroma, then today's Redis deletes and `forget_conversation`; (B) keep today's Redis deletes and `forget_conversation`, then `delete_collection(user_id)`, then build the result; (C) add a flush/delete lock and a rollback of Redis on drop failure.
 **Choice:** B. The working Redis and in-memory path stays in its current order. `execute` reaches `ToolResult(success=True)` only after `delete_collection` returns. A failed drop leaves Redis and the in-memory private DM already cleared; the result is not success, and a retry still drops the collection because the drop runs even when Redis removed nothing. C is out of scope. A is a larger reorder and still cannot define the flush race this task leaves undefined.
 **FR:** FR-2
 
 ### Decision 3: Drop failure returns `success=False`
 
-**Context:** [[requirements|FR-2]] — a drop error must not come back as `success=True`. `ToolResult` rejects `terminal_facts` when `success` is false. `Agent._execute_single_tool` also turns a raised exception into `success=False`, but the FR is on `execute` itself.
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-2]] — a drop error must not come back as `success=True`. `ToolResult` rejects `terminal_facts` when `success` is false. `Agent._execute_single_tool` also turns a raised exception into `success=False`, but the FR is on `execute` itself.
 **Options:** (A) let the exception propagate; (B) catch it inside `execute` and return `success=False` with no `terminal_facts`.
 **Choice:** B. `output` is the fixed string `Failed to erase private chat summaries.` The exception text stays out of `output` (it can carry a collection name or path). `logger.exception` records the failure with the user id and no summary document text. The success-path `logger.info` of user id and delete counts runs only after the drop returns. Redis is not rolled back.
 **FR:** FR-2
 
 ### Decision 4: Mention summaries in `output` only when a collection was removed
 
-**Context:** [[requirements|FR-2]] and the chroma-only output choice. With no private collection, a Redis-empty delete must still report `No data found to delete.` `terminal_facts.summary` stays `User data deletion completed.` and must not contain `redis` or `active_jobs`.
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-2]] and the chroma-only output choice. With no private collection, a Redis-empty delete must still report `No data found to delete.` `terminal_facts.summary` stays `User data deletion completed.` and must not contain `redis` or `active_jobs`.
 **Options:** (A) always keep today's `output`, including `No data found to delete.` when only Chroma had rows; (B) `delete_collection` returns `bool`, and the tool appends `private chat summaries` to the existing `Deleted:` parts only when that return is `True`.
 **Choice:** B. Redis-empty and no collection: `No data found to delete.` Redis-empty and a collection was removed: `Deleted: private chat summaries.` Redis parts present: same part list as today, and `, private chat summaries` added at the end only when the return is `True`, so existing substring checks still match. `terminal_facts` on every successful result stay `result_kind` `user_data` and summary `User data deletion completed.`
 **FR:** FR-2
 
 ### Decision 5: Required provider, same summary-store instance
 
-**Context:** [[requirements|FR-3]]. `internal_compat: none`, so a build without `VectorProvider` is not a supported intermediate. `yoda_chat_bot.py` already constructs one `VectorProvider(settings=summary_store_settings)` and passes it to `Maintenance`.
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-3]]. `internal_compat: none`, so a build without `VectorProvider` is not a supported intermediate. `yoda_chat_bot.py` already constructs one `VectorProvider(settings=summary_store_settings)` and passes it to `Maintenance`.
 **Options:** (A) optional `vector_provider=None` that skips the drop; (B) required `vector_provider` argument, production uses that existing instance; harnesses pass a local fake that implements `delete_collection`.
 **Choice:** B. No default. `LiveRoutingEvaluation._build_tools` and `RoutingEvaluation._build_tools` pass a no-op fake because those harnesses only construct the tool and then wrap it in `_RecordedTool` (the wrapper's `execute` does not call the inner tool). `tests/test_agent_tools.py` passes a recording fake or a real `VectorProvider` on `tmp_path`.
 **FR:** FR-3
 
 ### Decision 6: Warning copy only; frontmatter unchanged
 
-**Context:** [[requirements|FR-4]]. The delete warning is the workflow bullet and the example `ask_user` question. The example currently says "everything across all chats", which promises group-chat erasure. YAML `name`, `public: false`, and the `tools` list must stay. `description` / `purpose` / selection fields are not part of this change.
+**Context:** [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/requirements|FR-4]]. The delete warning is the workflow bullet and the example `ask_user` question. The example currently says "everything across all chats", which promises group-chat erasure. YAML `name`, `public: false`, and the `tools` list must stay. `description` / `purpose` / selection fields are not part of this change.
 **Options:** (A) edit the workflow bullet only; (B) edit the workflow bullet and the example question; leave the YAML frontmatter byte-for-byte.
 **Choice:** B. Both warning surfaces state that private-chat summary narratives stored for later recall are permanently erased, state that group-chat history is not cleared, and state that group-chat summary collections are not dropped.
 **FR:** FR-4

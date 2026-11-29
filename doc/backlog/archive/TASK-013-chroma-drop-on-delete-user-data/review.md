@@ -8,7 +8,7 @@ pytest: pass
 
 # TASK-013: chroma drop on delete user data — Review
 
-← [[task|Back to task]] | [[plan|Plan]]
+← [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]] | [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

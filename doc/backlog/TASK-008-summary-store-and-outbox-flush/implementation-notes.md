@@ -39,4 +39,4 @@ outbox-entry helper used by Core consumers/tests. Provider must not import Core
 
 ## Follow-up (in scope notes)
 
-Chroma collection drop on `delete_user_data` deferred per design Decision 11 → [[TASK-013-chroma-drop-on-delete-user-data/task|TASK-013]].
+Chroma collection drop on `delete_user_data` deferred per design Decision 11 → [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|TASK-013]].

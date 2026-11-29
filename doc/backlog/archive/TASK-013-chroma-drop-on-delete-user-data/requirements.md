@@ -6,7 +6,7 @@ updated: 2026-11-27
 
 # TASK-013: chroma drop on delete user data — Requirements
 
-← [[backlog/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]]
+← [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task|Back to task]]
 
 ## Context
 
