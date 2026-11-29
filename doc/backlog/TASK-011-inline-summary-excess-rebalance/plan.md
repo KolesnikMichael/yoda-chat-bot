@@ -1,7 +1,7 @@
 ---
 id: TASK-011
 doc: plan
-updated: 2026-11-29
+updated: 2026-11-30
 last_step: 
 branch: 
 ---
@@ -12,52 +12,43 @@ branch:
 
 ## Context to load
 
-- [[backlog/TASK-011-inline-summary-excess-rebalance/requirements|requirements]] — Behavioral delta pointer, problem statement, alternatives, FR-1…FR-2
-- [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]] — «Interfaces», «Key decisions», and «System impact» (must be finalized before implementation)
-- [[backlog/TASK-006-compression-apply-and-size-trigger/design|TASK-006 design]] — eviction cap as-built notes
-- [[backlog/EPIC-001-chat-context-management/epic|EPIC-001]] + [[backlog/EPIC-001-chat-context-management/chat_context_management#Compression apply|master design]] — Delivery profile & FIFO eviction step 7
+- [[backlog/TASK-011-inline-summary-excess-rebalance/requirements|requirements]] — Behavioral delta and FR-1…FR-N
+- [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]] — «Interfaces», «Key decisions», and «System impact» (canonical file inventory)
 - AGENTS.md (IODA + coding guidelines), coding_behavior.md
-- `yoda/mind/maintenance.py`, `yoda/mind/memory/compression_apply_core.py`
+- [[backlog/EPIC-001-chat-context-management/epic|EPIC-001]] + its master design — Delivery profile & cross-task anchors
+- <!-- Target yoda/ and tests/ files, ADRs, runbooks — as needed -->
 
 ## Pre-flight
 
 - [ ] Working tree has no unrelated edits (`git status`; task/epic `*.md` docs are allowed)
-- [ ] On shared epic branch `feat/EPIC-001-chat-context-management` (resolve from epic `Delivery profile`)
-- [ ] Design Decision 1 resolved in [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]]
+- [ ] On shared epic branch `feat/EPIC-001-chat-context-management` (resolve from epic `Delivery profile`; create from `main` only on the first task)
 - [ ] Baseline tests green: `.venv/bin/python -m pytest`
 
 ## Stages
 
-### Stage 1: Implement chosen rebalance policy
+### Stage 1: Name
 
-**Goal:** excess inline summary counts converge back to `max_summary_count` while steady-state 1:1 eviction remains unchanged.
+**Goal:** verifiable slice that ends in a green suite.
 
-- [ ] **1.1** Apply rebalance policy and excess convergence tests
-  - Files: `yoda/mind/maintenance.py`, `tests/test_compression_apply.py` (plus `tests/test_maintenance.py` if Alternative B)
-  - Action: Implement `Maintenance` (`Integration`) rebalance policy per [[backlog/TASK-011-inline-summary-excess-rebalance/design#Decision 1: Rebalance strategy|Decision 1]] and [[backlog/TASK-011-inline-summary-excess-rebalance/design#Interfaces|Interfaces]] (Alternative A: `summaries_added=2`; Alternative B: eviction-only maintenance subroutine).
-  - Verify: TDD (red → green) — `.venv/bin/python -m pytest tests/test_compression_apply.py -k excess`
-  - Commit: `feat(TASK-011): 1.1 rebalance policy`
-
-- [ ] **1.2** Steady-state and abort-path regression tests
-  - Files: `tests/test_compression_apply.py`, `tests/test_maintenance.py`
-  - Action: Verify `count == max` stays unchanged after one apply at cap and no eviction runs on abort paths, with outbox and audit entries matching FR-2.
-  - Verify: `.venv/bin/python -m pytest tests/test_compression_apply.py tests/test_maintenance.py`
-  - Commit: `test(TASK-011): 1.2 steady state and audit regression`
+- [ ] **1.1** Short step name
+  - Files: <paths>
+  - Action: 1–3 concise sentences citing IODA category + [[backlog/TASK-011-inline-summary-excess-rebalance/design#Interfaces|Interfaces]] / [[backlog/TASK-011-inline-summary-excess-rebalance/design#Decision 1: Name|Decision 1]] (do not paste method bodies or test code)
+  - Verify: TDD (red → green) — `.venv/bin/python -m pytest tests/test_x.py -k test_y`
+  - Commit: `feat(TASK-011): 1.1 <subject>`
 
 **Checkpoint Stage 1:** `.venv/bin/python -m pytest`
+
+<!-- Land unit/integration tests and doc updates inside the stage that introduces the behavior. Add a final integration stage ONLY when cross-stage checks cannot run earlier. Add a Stage dependencies mermaid ONLY when stages branch in parallel. -->
 
 ## FR coverage
 
 | FR | Steps | Tests / check |
 |----|-------|---------------|
-| FR-1 | 1.1, 1.2 | `tests/test_compression_apply.py` excess & steady-state fixtures |
-| FR-2 | 1.1, 1.2 | outbox + `Chat.history` eviction audit assertions |
+| FR-1 | 1.1 | `tests/test_x.py::test_y` |
 
 ## Rollback & risks
 
-- Code-only: `git revert` on epic branch (in-memory logic only; no Redis/ChromaDB schema migration).
-- **Risk (Alternative B tick ordering vs compression):** govern via [[backlog/TASK-011-inline-summary-excess-rebalance/design#Decision 2: Eviction burst limit (Alternative B only)|Decision 2]] and cover same-tick interaction in `tests/test_maintenance.py`.
-- **Risk (FR-8 wording drift):** update master design note at close-out if Alternative B adds a dedicated audit event.
+- Code-only: `git revert` (add persistent-state cleanup or non-trivial runtime risks only when applicable).
 
 ## Definition of Done
 

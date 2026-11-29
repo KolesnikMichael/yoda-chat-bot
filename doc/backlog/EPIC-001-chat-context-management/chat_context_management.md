@@ -283,8 +283,10 @@ Notes:
   `MAX_SUMMARY_COUNT` cap was not reached on this run — an absent
   field would force readers to distinguish "no eviction happened"
   from "field missing because of an old writer".
-- Typically `evicted` has length 1 (FIFO one-in-one-out), but the
-  list shape handles multi-eviction without schema change.
+- At the cap, `evicted` has length 1 (FIFO one-in-one-out). When the
+  inline count is already above the cap, a successful apply evicts
+  two, so `evicted` has length 2. The list shape handles that without
+  a schema change.
 
 The same envelope will host **other event types** as the project
 grows. The next likely addition is `skill_invocation`, for agent
@@ -526,16 +528,21 @@ the per-chat-type silence knobs documented earlier in
   invariant `GAP_THRESHOLD < N` non-optional.
 - **`max_summary_count = 30`** — hard cap on the number of `summary`
   blocks coexisting inline in a single `Conversation`. When a
-  compression run would push the count above the cap, the same atomic
-  apply that inserts the new summary also evicts as many oldest
-  `summary` blocks from the head of `Conversation.messages` — typically
-  one in, one out. Eviction is FIFO by position, which equals FIFO by
-  creation order since variant C never reorders summaries. Without this
-  cap, variant C would let the prompt grow unboundedly on long-lived
-  chats; with it, the inline conversation lives in a known envelope.
-  Evicted summary blocks remain available through the externalised
-  summary store — eviction here is purely about inline footprint, not
-  data loss.
+  successful compression run would push the count above the cap, the
+  same atomic apply that inserts the new summary also evicts the oldest
+  `summary` blocks from the head of `Conversation.messages`. At the cap
+  that is one in, one out. When the conversation already holds more
+  than the cap (for example after the operator lowers
+  `max_summary_count`), the apply evicts two oldest blocks, so the
+  excess shrinks by one per successful run until the count is back at
+  the cap. A single apply never evicts more than two. Eviction is FIFO
+  by position, which equals FIFO by creation order since variant C
+  never reorders summaries. Runs that abort before inserting a summary
+  evict nothing. Without this cap, variant C would let the prompt grow
+  unboundedly on long-lived chats; with it, the inline conversation
+  lives in a known envelope. Evicted summary blocks remain available
+  through the externalised summary store — eviction here is purely
+  about inline footprint, not data loss.
 
 The full block, with the size-trigger and timeout-trigger settings
 gathered alongside, looks like this in `settings.json`:
@@ -616,10 +623,12 @@ list, not a singleton.
 
 The list is bounded by `MAX_SUMMARY_COUNT` (see
 [Constants and entry threshold](#constants-and-entry-threshold)). Once
-the cap is reached, every new compression run evicts the oldest
-inline `summary` block at apply time. The full history of summaries is
-preserved out-of-band in the externalised summary store; only the
-inline tail is bounded.
+the cap is reached, every new successful compression run evicts the
+oldest inline `summary` block at apply time. If the inline count is
+already above the cap, each successful run evicts the two oldest
+blocks so the excess falls by one; aborted runs evict none. The full
+history of summaries is preserved out-of-band in the externalised
+summary store; only the inline tail is bounded.
 
 ---
 
@@ -668,7 +677,8 @@ and is the single source of truth. This subsection only states the
 
 - **Refresh after summarisation** (transformation step 8).
   For each `user_id ∈ removed_users`, the tail of `copy.messages`
-  after the just-inserted summary is scanned for that user's first
+  after the just-inserted summary — at its index after step 7's
+  FIFO deletions — is scanned for that user's first
   `user`-kind message: if found, a fresh `user_introduction` is
   built from the just-updated `UserProfile` and inserted before it;
   if not found, the user is dropped from `copy.introduced_users` and
@@ -782,15 +792,20 @@ transformation runs in this order:
 6. Replace the chunk in `copy.messages` with the new `summary`
    block.
 7. If the resulting `summary`-block count exceeds
-   `MAX_SUMMARY_COUNT`, FIFO-evict the oldest summary block(s) from
-   the head of `copy.messages` — same number as added in this run,
-   typically one — and append each evicted block to
+   `MAX_SUMMARY_COUNT`, FIFO-evict the oldest summary blocks from
+   the head of `copy.messages` and append each evicted block to
    `copy.pending_vectorization` so that the externalised summary
    store eventually picks it up via [Persistence
-   flow](#persistence-flow).
-8. `user_introduction` refresh on `copy`'s tail. For each
+   flow](#persistence-flow). A successful apply evicts at most two:
+   one when the count was at the cap before the insert, and two when
+   it was already above the cap (net excess -1). Aborted runs never
+   reach this step.
+8. `user_introduction` refresh on `copy`'s tail. Step 7 deletes
+   summaries that sit before the summary inserted in step 6, so that
+   summary's index is the pre-eviction chunk start minus the number
+   of summaries evicted on this apply. For each
    `user_id ∈ removed_users`, scan the portion of `copy.messages`
-   after the just-inserted summary for that user's first
+   after that post-eviction summary index for that user's first
    `user`-kind message:
    - **Found** → build a fresh `user_introduction` from the
      just-updated `UserProfile` and insert it immediately before

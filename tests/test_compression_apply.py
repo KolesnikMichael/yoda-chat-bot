@@ -819,9 +819,9 @@ def assert_post_apply_invariant(conversation: Conversation) -> None:
         user_id = message.user_id
         seen.add(user_id)
         assert user_id in conversation.introduced_users
-        if index > tail_start:
-            prev = conversation.messages[index - 1]
-            assert prev.kind == "user_introduction" and prev.user_id == user_id
+        assert index > 0
+        prev = conversation.messages[index - 1]
+        assert prev.kind == "user_introduction" and prev.user_id == user_id
 
 
 @pytest.mark.asyncio
@@ -868,3 +868,347 @@ async def test_max_summary_count_eviction_records_history_and_outbox():
     chat_data = json.loads(chat_raw)
     assert chat_data["history"][-1]["event"] == "compression"
     assert chat_data["history"][-1]["evicted"][0]["summary_id"] == "old-summary"
+    assert sum(1 for message in live.messages if message.kind == "summary") == 1
+    assert_post_apply_invariant(live)
+
+
+def _rebalance_settings(**overrides: object) -> ChatCompressionSettings:
+    payload: dict[str, object] = {
+        "size_trigger_threshold": 4,
+        "min_chunk_length": 2,
+        "max_summary_count": 3,
+        "gap_to_trigger_ratio": 0.5,
+        "quiet_runs_before_compression": {"private": 8, "group": 8},
+        "outbox_health_threshold": 10,
+    }
+    payload.update(overrides)
+    return ChatCompressionSettings.from_dict(payload)
+
+
+def _summary_ids(conversation: Conversation) -> list[str]:
+    return [
+        InlineSummaryEnvelope.from_message_text(message.text).summary_id
+        for message in conversation.messages
+        if message.kind == "summary"
+    ]
+
+
+def _insert_oldest_summaries(conversation: Conversation, count: int) -> list[str]:
+    summary_ids: list[str] = []
+    insert_at = 1 if conversation.messages and conversation.messages[0].kind == "prompt" else 0
+    for index in range(count):
+        summary_id = f"old-{index}"
+        envelope = _summary_envelope(
+            summary_id=summary_id,
+            added_at=f"2026-01-{index + 1:02d}T00:00:00+00:00",
+            text=f"old-body-{index}",
+        )
+        conversation.messages.insert(
+            insert_at + index,
+            _msg("summary", text=envelope.to_message_text()),
+        )
+        summary_ids.append(summary_id)
+    return summary_ids
+
+
+def _make_apply_maintenance(
+    storage: FakeStorageApi,
+    memory: MemoryProvider,
+    settings: ChatCompressionSettings,
+    summarizer: FakeSummarizerProvider | None = None,
+) -> Maintenance:
+    return Maintenance(
+        storage_api=storage,
+        scheduler_api=AsyncMock(),
+        memory_provider=memory,
+        compression_settings=settings,
+        maintenance_settings=MaintenanceSettings(tick_minutes=1),
+        summarizer_provider=summarizer or FakeSummarizerProvider(),
+        embedding_provider=StubEmbeddingProvider(),
+        vector_provider=StubVectorProvider(),
+    )
+
+
+def _append_visible_pairs(
+    conversation: Conversation,
+    *,
+    start_hour: float,
+    count: int,
+    id_base: int,
+) -> None:
+    for index in range(count):
+        hour = start_hour + index * 2.0
+        conversation.messages.append(
+            _msg(
+                "user",
+                role="user",
+                text=f"later-user-{index}",
+                user_id=1,
+                message_id=id_base + index,
+                timestamp=_ts(hour),
+            )
+        )
+        conversation.messages.append(
+            _msg(
+                "assistant",
+                role="assistant",
+                text=f"later-assistant-{index}",
+                message_id=id_base + 100 + index,
+                timestamp=_ts(hour + 1.0),
+            )
+        )
+    conversation.visible_messages = sum(
+        1 for message in conversation.messages if message.kind in ("user", "assistant")
+    )
+
+
+async def _chat_history(storage: FakeStorageApi, chat_id: int = 42) -> list:
+    raw = await storage.hget("chats", str(chat_id))
+    assert raw is not None
+    return json.loads(raw)["history"]
+
+
+def test_assert_post_apply_invariant_rejects_user_at_tail_start() -> None:
+    conversation = Conversation(chat_id=1, introduced_users={1})
+    conversation.messages = [
+        _msg("summary", text=_summary_envelope().to_message_text()),
+        _msg("user", role="user", user_id=1, text="bare tail"),
+    ]
+    with pytest.raises(AssertionError):
+        assert_post_apply_invariant(conversation)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trigger", ["size", "timeout"])
+async def test_excess_summaries_converge_to_cap_over_two_applies(trigger: str) -> None:
+    storage = FakeStorageApi()
+    await storage.hset("chats", "42", json.dumps({"chat_type": "private", "history": []}))
+    memory = MemoryProvider(storage_api=storage)
+    if trigger == "size":
+        conversation = build_compressible_conversation(chat_id=42, pair_count=8)
+    else:
+        conversation = build_timeout_compressible_conversation(
+            chat_id=42,
+            pairs_before_gap=4,
+            pairs_after_gap=4,
+        )
+    oldest_ids = _insert_oldest_summaries(conversation, 5)
+    memory.save_conversation(conversation)
+    maintenance = _make_apply_maintenance(storage, memory, _rebalance_settings())
+
+    await maintenance._run_compression_apply(conversation, trigger, "private")  # type: ignore[arg-type]
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert len(_summary_ids(live)) == 4
+    assert [entry.summary_id for entry in live.pending_vectorization] == oldest_ids[:2]
+    history = await _chat_history(storage)
+    assert [item["summary_id"] for item in history[-1]["evicted"]] == oldest_ids[:2]
+    assert_post_apply_invariant(live)
+
+    if trigger == "timeout":
+        _append_visible_pairs(live, start_hour=30.0, count=2, id_base=500)
+
+    await maintenance._run_compression_apply(live, trigger, "private")  # type: ignore[arg-type]
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert len(_summary_ids(live)) == 3
+    assert oldest_ids[4] in _summary_ids(live)
+    assert [entry.summary_id for entry in live.pending_vectorization] == oldest_ids[:4]
+    history = await _chat_history(storage)
+    assert [item["summary_id"] for item in history[0]["evicted"]] == oldest_ids[:2]
+    assert [item["summary_id"] for item in history[1]["evicted"]] == oldest_ids[2:4]
+    assert_post_apply_invariant(live)
+
+
+@pytest.mark.asyncio
+async def test_steady_state_cap_evicts_only_oldest_summary() -> None:
+    storage = FakeStorageApi()
+    await storage.hset("chats", "42", json.dumps({"chat_type": "private", "history": []}))
+    memory = MemoryProvider(storage_api=storage)
+    conversation = build_compressible_conversation(chat_id=42, pair_count=6)
+    oldest_ids = _insert_oldest_summaries(conversation, 3)
+    memory.save_conversation(conversation)
+    maintenance = _make_apply_maintenance(storage, memory, _rebalance_settings(max_summary_count=3))
+
+    await maintenance._run_compression_apply(conversation, "size", "private")
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert len(_summary_ids(live)) == 3
+    assert [entry.summary_id for entry in live.pending_vectorization] == [oldest_ids[0]]
+    history = await _chat_history(storage)
+    assert [item["summary_id"] for item in history[-1]["evicted"]] == [oldest_ids[0]]
+    assert_post_apply_invariant(live)
+
+
+@pytest.mark.asyncio
+async def test_one_apply_evicts_at_most_two_summaries() -> None:
+    storage = FakeStorageApi()
+    await storage.hset("chats", "42", json.dumps({"chat_type": "private", "history": []}))
+    memory = MemoryProvider(storage_api=storage)
+    conversation = build_compressible_conversation(chat_id=42, pair_count=6)
+    oldest_ids = _insert_oldest_summaries(conversation, 10)
+    memory.save_conversation(conversation)
+    maintenance = _make_apply_maintenance(storage, memory, _rebalance_settings(max_summary_count=3))
+
+    await maintenance._run_compression_apply(conversation, "size", "private")
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert len(_summary_ids(live)) == 9
+    assert [entry.summary_id for entry in live.pending_vectorization] == oldest_ids[:2]
+    history = await _chat_history(storage)
+    assert [item["summary_id"] for item in history[-1]["evicted"]] == oldest_ids[:2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("summary_count", "evicted_count"),
+    [(0, 0), (3, 1), (4, 2)],
+)
+async def test_refresh_index_follows_eviction_on_single_turn_tail(
+    summary_count: int,
+    evicted_count: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = FakeStorageApi()
+    await storage.hset("chats", "42", json.dumps({"chat_type": "private", "history": []}))
+    await storage.hset(
+        "user_profiles",
+        "1@42",
+        json.dumps({"preferred_name": "Ada", "schema_version": 2}),
+    )
+    memory = MemoryProvider(storage_api=storage)
+    conversation = Conversation(chat_id=42, visible_messages=3, introduced_users={1})
+    conversation.messages = [
+        _msg("prompt", text="system prompt"),
+        _msg("user_introduction", text="stale intro", user_id=1),
+        _msg(
+            "user",
+            role="user",
+            user_id=1,
+            text="chunk-user",
+            message_id=1,
+            timestamp="2026-02-01T10:00:00+00:00",
+        ),
+        _msg(
+            "assistant",
+            role="assistant",
+            text="chunk-assistant",
+            message_id=2,
+            timestamp="2026-02-01T10:00:01+00:00",
+        ),
+        _msg(
+            "user",
+            role="user",
+            user_id=1,
+            text="tail-user",
+            message_id=3,
+            timestamp="2026-02-01T11:00:00+00:00",
+        ),
+    ]
+    _insert_oldest_summaries(conversation, summary_count)
+    split = CompressionCore.select_size_trigger_window(conversation.messages)
+    assert split is not None
+    chunk_start, _, _ = CompressionApplyCore.slice_compressible_chunk(
+        conversation.messages,
+        split,
+    )
+    captured: dict[str, int] = {}
+    real_refresh = CompressionApplyCore.refresh_removed_users_on_copy
+
+    def spy_refresh(
+        copy: Conversation,
+        summary_insert_index: int,
+        removed_users: set[int],
+        intro_text_for_user_id: object,
+    ) -> None:
+        captured["summary_insert_index"] = summary_insert_index
+        real_refresh(copy, summary_insert_index, removed_users, intro_text_for_user_id)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(
+        CompressionApplyCore,
+        "refresh_removed_users_on_copy",
+        staticmethod(spy_refresh),
+    )
+    memory.save_conversation(conversation)
+    maintenance = _make_apply_maintenance(storage, memory, _rebalance_settings(max_summary_count=3))
+
+    await maintenance._run_compression_apply(conversation, "size", "private")
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert captured["summary_insert_index"] == chunk_start - evicted_count
+    assert len(live.pending_vectorization) == evicted_count
+    tail_index = next(
+        index for index, message in enumerate(live.messages) if message.text == "tail-user"
+    )
+    previous = live.messages[tail_index - 1]
+    assert previous.kind == "user_introduction"
+    assert previous.user_id == 1
+    assert "Preferred name: Ada" in previous.text
+    assert 1 in live.introduced_users
+    assert_post_apply_invariant(live)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("abort", ["no_split", "empty_chunk", "intro_only_chunk", "summariser_failure"])
+async def test_aborted_compression_does_not_evict_excess_summaries(
+    abort: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = FakeStorageApi()
+    prior_history = [{"event": "prior"}]
+    await storage.hset(
+        "chats",
+        "42",
+        json.dumps({"chat_type": "private", "history": prior_history}),
+    )
+    memory = MemoryProvider(storage_api=storage)
+    if abort == "no_split":
+        conversation = Conversation(chat_id=42, visible_messages=1)
+        conversation.messages = [
+            _msg("prompt", text="system prompt"),
+            _msg("user", role="user", user_id=1, text="only"),
+        ]
+    else:
+        conversation = build_compressible_conversation(chat_id=42, pair_count=6)
+    oldest_ids = _insert_oldest_summaries(conversation, 5)
+    queued = _summary_envelope(summary_id="queued", text="already queued").to_outbox_entry(1.0)
+    conversation.pending_vectorization.append(queued)
+    memory.save_conversation(conversation)
+    summarizer = FakeSummarizerProvider(fail=abort == "summariser_failure")
+    if abort == "empty_chunk":
+        monkeypatch.setattr(
+            CompressionApplyCore,
+            "slice_compressible_chunk",
+            staticmethod(lambda messages, split: (split, split, [])),
+        )
+    elif abort == "intro_only_chunk":
+        monkeypatch.setattr(
+            CompressionApplyCore,
+            "slice_compressible_chunk",
+            staticmethod(
+                lambda messages, split: (
+                    1,
+                    2,
+                    [_msg("user_introduction", user_id=1, text="only intro")],
+                )
+            ),
+        )
+    maintenance = _make_apply_maintenance(
+        storage,
+        memory,
+        _rebalance_settings(max_summary_count=3),
+        summarizer,
+    )
+
+    await maintenance._run_compression_apply(conversation, "size", "private")
+
+    live = memory.get_conversation(42)
+    assert live is not None
+    assert _summary_ids(live) == oldest_ids
+    assert [entry.summary_id for entry in live.pending_vectorization] == ["queued"]
+    assert await _chat_history(storage) == prior_history

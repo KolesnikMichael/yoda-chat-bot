@@ -1,7 +1,7 @@
 ---
 id: TASK-011
 doc: requirements
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # TASK-011: inline summary excess rebalance — Requirements
@@ -10,85 +10,62 @@ updated: 2026-11-29
 
 ## Context
 
-[[backlog/TASK-006-compression-apply-and-size-trigger/task|TASK-006]] implements FIFO eviction with `to_evict = min(excess, summaries_added)` and `summaries_added=1` on every successful size-trigger apply. In the **steady state** (exactly `max` inline summaries), each apply adds one summary and evicts one → count stays at `max`. In **excess** (count > `max`, e.g. operator lowered `max_summary_count`, migration artefact, or bad state), each successful apply still adds one and evicts at most one → **net zero**; excess persists until manual intervention.
+Each successful size- or timeout-triggered compression inserts one inline summary and currently permits at most one FIFO eviction. That preserves the configured cap in steady state, but a conversation restored with more than `mind.memory.chat_compression.max_summary_count` summaries never reduces its excess because each run adds and evicts one.
 
-Rebalance is not required for the TASK-006 milestone (normal chats stay at `max`). This task addresses the anomalous excess path before production tuning of `max_summary_count` or if excess is observed in the wild.
+The same path has a post-eviction index defect: removing summaries before the newly inserted summary shifts its position left, while participant-introduction refresh still scans from the pre-eviction index. The skipped live-tail prefix can therefore contain a participant's first retained user message without the required fresh introduction.
 
-Stakeholders: operators (predictable inline summary bound), downstream [[backlog/TASK-008-summary-store-and-outbox-flush/task|TASK-008]] (outbox depth).
+This horizontal EPIC-001 member changes no settings or persisted schemas. Its external behavior is already represented by the pending epic-owned inline-summary guarantee. Operators gain bounded convergence after lowering the cap; Telegram users retain correct profile context in the live tail.
 
 ## Behavioral delta
 
 Owned by EPIC-001 — see [[backlog/EPIC-001-chat-context-management/epic#Behavioral delta|epic.md#Behavioral delta]].
 
-## Problem statement
-
-| State | After one successful apply (`summaries_added=1`) |
-|-------|--------------------------------------------------|
-| `count == max` | `count` unchanged ✓ |
-| `count == max + k`, k ≥ 1 | `count` unchanged ✗ (stuck) |
-
-Abort paths (no chunk, summariser failure) do **not** evict — excess cannot be drained by “idle” compression runs.
-
-## Solution alternatives
-
-Choose **one** at design time; document the rejected option in [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]].
-
-### Alternative A: Raise per-apply eviction cap (`summaries_added=2`)
-
-Pass `summaries_added=2` (or `min(2, excess)` semantics) from `Maintenance._run_size_trigger_compression` / `_run_compression_with_split`. When `excess ≥ 2`, evict up to two oldest summaries per successful apply while still adding only one new summary → excess decreases by one per successful apply.
-
-| Pros | Cons |
-|------|------|
-| Minimal code change (constant + tests) | Still tied to **successful** compression (LLM required to rebalance) |
-| Smooth context loss (max 2 summaries per apply) | Softens FR-8 “same count as added” (1:1 → 1:2 eviction cap) |
-| Bounded outbox burst (≤2 entries per apply) | Large excess (e.g. +5) needs multiple applies |
-
-**Size estimate:** S
-
-### Alternative B: Eviction-only maintenance pass
-
-Separate `Maintenance` subroutine (no `SummarizerProvider` call): when `summary_count > max_summary_count`, under `conversation_lock`, FIFO-evict oldest summaries into `pending_vectorization` until `count == max` (or cap evictions per tick, e.g. 2, to limit burst). Distinct or extended `Chat.history` audit event.
-
-| Pros | Cons |
-|------|------|
-| Rebalance **without** LLM; works on any maintenance tick | New orchestration path, predicate, audit shape, tests |
-| Clean separation: compress vs enforce inline cap | Extra lock acquisitions per tick when excess present |
-| Can drain large excess in one tick (if uncapped) or bounded per tick | Must define interaction order with size/timeout apply on same tick |
-
-**Size estimate:** M
-
-### Alternative C: Do nothing (document only)
-
-Document excess as operator action (raise `max`, manual stash edit). **Out of scope** for this task unless explicitly chosen — task exists to implement A or B.
-
 ## Task requirements
 
-### FR-1: Excess converges to `max_summary_count`
+### FR-1: Rebalance excess summaries on successful compression
 
-When inline summary count exceeds `max_summary_count`, the chosen alternative restores `count ≤ max` within a **bounded** number of maintenance cycles under a test fixture (exact bound documented in [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]]).
-
-**Acceptance criteria:**
-- [ ] Fixture: 5 inline summaries, `max_summary_count=3`, enough compressible tail for applies — after bounded runs, `count == 3`
-- [ ] Steady state unchanged: at `count == max`, one successful apply leaves `count == max`
-- [ ] No eviction on compression abort paths (empty chunk, summariser failure)
-
-### FR-2: FR-8 / audit alignment
-
-Eviction still produces `SummaryOutboxEntry` + `Chat.history.evicted` entries per [[backlog/TASK-006-compression-apply-and-size-trigger/requirements|TASK-006 FR-8]]; alternative B may add a new `event` type — if so, document in [[backlog/TASK-011-inline-summary-excess-rebalance/design|design]] and master design.
+`Maintenance._run_compression_apply` MUST permit at most two oldest inline summaries to be evicted after inserting one new summary. This shared apply behavior MUST drain existing excess by one per successful size or timeout compression while preserving one-for-one FIFO eviction at the configured cap. Every eviction MUST continue to use the existing pending-vectorization and compression-audit contracts.
 
 **Acceptance criteria:**
-- [ ] Evicted summaries appear in `pending_vectorization`; absent from `messages`
-- [ ] Audit trail reflects evictions (existing `compression` event and/or new event per design)
+- [ ] With five inline summaries, `max_summary_count=3`, and enough compressible tail, two successful applies produce counts `4` then `3` for both `"size"` and `"timeout"` triggers.
+- [ ] The convergence fixture evicts the oldest summaries in FIFO order; every evicted summary produces a matching `SummaryOutboxEntry` in `Conversation.pending_vectorization` and an ordered `Chat.history` `compression.evicted` record.
+- [ ] At exactly `max_summary_count`, one successful apply inserts one summary, evicts only the single oldest summary, and leaves the count at the cap.
+- [ ] A successful apply evicts no more than two summaries, so one apply reduces pre-existing excess by no more than one net summary.
+- [ ] Abort paths for no split, an empty compressible chunk, and summariser failure leave inline summaries, `pending_vectorization`, and `Chat.history` unchanged.
+
+### FR-2: Refresh introductions from the shifted summary position
+
+After FIFO eviction, `Maintenance._run_compression_apply` MUST pass the actual post-eviction position of the newly inserted summary to `CompressionApplyCore.refresh_removed_users_on_copy`, so refresh scans the complete kept live tail.
+
+**Acceptance criteria:**
+- [ ] The summary position used for refresh is `chunk_start - len(outbox_entries)` for zero, one, and two FIFO evictions.
+- [ ] Under both one- and two-summary eviction, each retained participant's first user message after the new summary is immediately preceded by a fresh `user_introduction`, including when the kept live tail is a single user turn.
+- [ ] `Conversation.introduced_users` remains consistent with the refreshed live tail after each successful apply.
+- [ ] `tests/test_compression_apply.py::assert_post_apply_invariant` fails whenever the first user message is at `tail_start` without an immediately preceding matching introduction; it has no index-based exemption.
 
 ## Constraints & assumptions
 
-- **Constraint:** Reuse `CompressionApplyCore.evict_summaries_fifo` where possible; no Provider→Provider calls (IODA).
-- **Constraint:** Same `conversation_lock` as ingest/compression — no second lock type.
-- **Assumption:** Excess is rare; task priority is low until `max_summary_count` tuning or observed production excess.
-- **Assumption:** [[backlog/TASK-008-summary-store-and-outbox-flush/task|TASK-008]] flush remains responsible for draining outbox; this task does not implement flush.
+- **Constraint (IODA):** `Maintenance` remains the Integration orchestrator and delegates synchronous FIFO mutation and introduction placement to existing Core operations; no Operation may call another Operation.
+- **Constraint (delivery horizons):** EPIC-001 has `internal_compat: none`, so no intermediate member-task deployment compatibility is required. Its `external_contract: migrate-on-merge` remains satisfied because this task changes no `settings.json`, Redis stash, `InlineSummaryEnvelope`, `SummaryOutboxEntry`, or ChromaDB schema.
+- **Constraint:** Size and timeout triggers continue to use the same `_run_compression_apply` path and therefore receive identical rebalance and refresh behavior.
+- **Constraint:** User-bearing message, profile, and summary content remains debug-only in logs.
+- **Assumption (internal):** Keep `CompressionApplyCore.evict_summaries_fifo` and its `summaries_added` parameter unchanged; for this task the caller supplies `2` as the bounded eviction allowance rather than renaming or widening the Core interface.
+- **Assumption (internal):** `len(outbox_entries)` is the authoritative shift because every returned entry corresponds to exactly one summary deleted before `chunk_start`.
 
 ## Out of scope
 
-- `InlineSummaryEnvelope` v2 / full evicted outbox metadata
-- Changing compression window or trigger predicates
-- Batch eviction of entire excess in one apply without an explicit design decision on burst limits
+- Eviction-only maintenance without a successful summarisation run.
+- Uncapped single-apply draining of all excess summaries.
+- New `Chat.history` event types or enriched outbox metadata.
+- Changes to compression windows, trigger predicates, or `flush_summary_outbox`.
+- Changes to settings defaults or Redis/ChromaDB schemas.
+
+## System impact
+
+| Path / class | IODA | Op | Change | FR |
+|--------------|------|----|--------|----|
+| `yoda/mind/maintenance.py` — `Maintenance._run_compression_apply` | Integration | edit | Allow up to two FIFO evictions and shift the summary index used for introduction refresh by the actual eviction count | FR-1, FR-2 |
+| `tests/test_compression_apply.py` | Test | edit | Cover excess convergence, FIFO outbox/audit behavior, steady state, abort paths, shifted refresh, and the strict post-apply invariant | FR-1, FR-2 |
+| `doc/backlog/EPIC-001-chat-context-management/chat_context_management.md` — Compression apply | Documentation | edit | Reconcile transformation steps 7–8 with bounded two-summary eviction and the post-eviction summary position | FR-1, FR-2 |
+
+Protocol docs (`doc/design/*`): none affected.

@@ -230,7 +230,7 @@ class Maintenance:
             working_copy,
             self._compression_settings.max_summary_count,
             snapshot.snapshot_ts,
-            summaries_added=1,
+            summaries_added=2,
         )
         working_copy.pending_vectorization.extend(outbox_entries)
 
@@ -247,7 +247,7 @@ class Maintenance:
 
         CompressionApplyCore.refresh_removed_users_on_copy(
             working_copy,
-            chunk_start,
+            chunk_start - len(outbox_entries),
             removed_users,
             intro_text_for_user_id,
         )
