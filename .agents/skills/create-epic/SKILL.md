@@ -53,9 +53,10 @@ Read [doc/AGENTS.md](../../../doc/AGENTS.md) for vault layout; root [AGENTS.md](
 
 | File | Role |
 |------|------|
-| `EPIC-NNN/epic.md` | **Output** — fill Goal/Outcomes alignment + the whole **Decomposition** section |
+| `EPIC-NNN/epic.md` | **Output** — fill Goal/Outcomes alignment + **Decomposition** + **`## Behavioral delta`** |
 | `EPIC-NNN/design.md` | **Input/Output** — master design; ensure it is coherent enough to cut tasks against; extend its outline if needed |
-| `doc/design/`, `doc/design/decisions/` | Existing system architecture and ADRs the epic must respect |
+| `doc/specs/*.md` | Existing external behavioral contracts — read to anchor `ADDED` / `MODIFIED` / `REMOVED` guarantees |
+| `doc/design/`, `doc/design/decisions/` | Existing cross-cutting protocols and ADRs the epic must respect |
 | `doc/templates/new-task.md` | **Reference** — layout for member-task folders the agent creates in step 6 |
 
 ## Workflow
@@ -64,21 +65,21 @@ Copy and track:
 
 ```
 - [ ] Epic folder resolved
-- [ ] epic.md Goal/Outcomes read; master design read
+- [ ] epic.md Goal/Outcomes read; master design and relevant doc/specs/*.md read
 - [ ] Project docs/code reviewed for feasibility and seams
 - [ ] Decomposition principle + delivery profile options drafted for user consideration
 - [ ] Decomposition principle + delivery profile approved by user; epic.md Delivery profile filled
 - [ ] Task set drafted (id, title, size, deliverable, deps, context slice)
-- [ ] Dependency graph + milestone + parallelisation defined
-- [ ] Task set presented for approval; remarks addressed
-- [ ] epic.md Decomposition filled; frontmatter updated
+- [ ] Dependency graph + milestone + parallelisation + Behavioral delta drafted
+- [ ] Task set + Behavioral delta presented for approval; remarks addressed
+- [ ] epic.md Decomposition & Behavioral delta filled; frontmatter updated
 - [ ] Member task folders + stub docs created (new-task.md layout)
 - [ ] Each task.md filled from decomposition
 ```
 
 ### 1. Understand the whole
 
-Read `epic.md` Goal/Outcomes and the master `design.md`. Skim the relevant `yoda/` modules and `tests/` to find natural seams (IODA layers, existing chokepoints, persistence boundaries).
+Read `epic.md` Goal/Outcomes, the master `design.md`, and any relevant `doc/specs/*.md` capability files. Skim the relevant `yoda/` modules and `tests/` to find natural seams (IODA layers, existing chokepoints, persistence boundaries).
 
 ### 2. Choose decomposition principle and delivery profile — approval gate
 
@@ -130,27 +131,36 @@ Resolve the next free `TASK-NNN` ids by scanning folder names across both active
 ls -1d doc/backlog/TASK-* doc/backlog/archive/TASK-* 2>/dev/null | sed -E 's|.*/(TASK-[0-9]+).*|\1|' | sort -u
 ```
 
-### 4. Define ordering and value
+### 4. Define ordering, value, and `Behavioral delta`
 
 - **Dependency graph** — a `mermaid graph TD` over the task ids.
 - **Milestone** — the earliest task after which the epic delivers standalone user value (lets you stop or re-prioritise safely).
 - **Parallelisation** — which tasks are independent once their deps are done. (Under `epic-branch` all run on one branch, so parallel tasks are still committed sequentially; the graph just guides safe ordering. Under multi-branch strategies, parallel tasks may live on separate branches per the branch mapping.)
+- **`## Behavioral delta` ownership (by `integration_boundary`):**
+  - **`integration_boundary: epic` (`decomposition_principle: functional`):** draft `## Behavioral delta` directly from `Goal / Outcomes` against existing `doc/specs/*.md` (or write `None (internal epic).` for pure internal refactorings). Follow [`doc/AGENTS.md`](../../../doc/AGENTS.md#notation-docspecscapabilitymd-and-behavioral-delta) strictly: **no User Stories** and **zero Python class, method, DTO, or IODA layer names**. Each block declares:
+    - `### <Guarantee title>`
+    - `- **Spec:** \`doc/specs/<capability>.md\``
+    - `- **Operation:** \`ADDED\` | \`MODIFIED\` | \`REMOVED\``
+    - `- **realized_by:** TASK-NNN` *(the task(s) where that external guarantee becomes complete — e.g. the Milestone task or a leaf skill task)*
+    - `- **synced:** no`
+    - Normative `MUST` / `MUST NOT` statement + `#### Scenario: <name>` (`[GIVEN /] WHEN / THEN`) steps. For `MODIFIED`, write the complete resulting guarantee block as it will stand in `doc/specs/<capability>.md`.
+  - **`integration_boundary: task | checkpoint` (`decomposition_principle: vertical-slice`):** write `Owned by member tasks (integration_boundary: task | checkpoint).` in `epic.md#Behavioral delta` — each slice owns its own `Behavioral delta` in `TASK-NNN/requirements.md`.
 
 ### 5. Present task set for approval — approval gate
 
-Present the full draft decomposition concisely: the task table (id, title, size, deliverable), dependency graph, milestone, and parallelisation notes.
+Present the full draft decomposition concisely: the task table (id, title, size, deliverable), dependency graph, milestone, parallelisation notes, and (when `integration_boundary: epic`) a summary of `## Behavioral delta` (target `doc/specs/<capability>.md`, `ADDED`/`MODIFIED`/`REMOVED` guarantees, and `realized_by` mapping).
 
-**Stop and wait for explicit user approval.** If the user has remarks, revise steps 3–4 and re-present until accepted. Do not write `epic.md` Decomposition or create task folders until the task set is approved.
+**Stop and wait for explicit user approval.** If the user has remarks, revise steps 3–4 and re-present until accepted. Do not write `epic.md` Decomposition / `Behavioral delta` or create task folders until approved.
 
 ### 6. Finalize epic and create member tasks
 
 After the task set is approved:
 
-1. **Fill `epic.md`** — the **Decomposition** section (principle aligned with `decomposition_principle`, task table, dependency mermaid, milestone, parallelisation). Leave **Member tasks (live rollup)** as-is. Set `status: in-progress` (if `todo`) and bump `updated` in frontmatter. For `sequential-branches` / release-per-checkpoint, include the `Branch`/`Checkpoint` column and the reference from `## Delivery profile`.
+1. **Fill `epic.md`** — the **Decomposition** section (principle aligned with `decomposition_principle`, task table, dependency mermaid, milestone, parallelisation) and **`## Behavioral delta`** (from step 4). Leave **Member tasks (live rollup)** as-is. Set `status: in-progress` (if `todo`) and bump `updated` in frontmatter. For `sequential-branches` / release-per-checkpoint, include the `Branch`/`Checkpoint` column and the reference from `## Delivery profile`.
 
 2. **Create each member task folder** under `doc/backlog/TASK-NNN-slug/` with the exact file set and frontmatter stubs [`new-task.md`](../../../doc/templates/new-task.md) produces for an epic member:
    - `task.md` — frontmatter: `id`, `epic: EPIC-NNN`, `title`, `status: todo`, `priority`, `size`, dates, `tags`
-   - `requirements.md`, `design.md`, `plan.md`, **`review.md`** — stub bodies and frontmatter from [`new-task.md`](../../../doc/templates/new-task.md); epic-member `plan.md` keeps `branch:` empty and sets the pre-flight branch line per the epic's `Delivery profile`
+   - `requirements.md`, `design.md`, `plan.md`, **`review.md`** — stub bodies and frontmatter from [`new-task.md`](../../../doc/templates/new-task.md); when `integration_boundary: epic`, `requirements.md#Behavioral delta` states `Owned by EPIC-NNN — see [[backlog/EPIC-NNN-slug/epic#Behavioral delta|epic.md#Behavioral delta]].` (for `task | checkpoint`, keep the task-owned `Behavioral delta` stub); epic-member `plan.md` keeps `branch:` empty and sets the pre-flight branch line per the epic's `Delivery profile`
 
 3. **Fill each `task.md`** from the approved decomposition:
    - **Description** — one paragraph (what and why)

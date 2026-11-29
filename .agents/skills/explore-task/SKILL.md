@@ -24,16 +24,16 @@ The user may provide **any** of:
 
 ## Documentation map
 
-Read [AGENTS.md](../../../AGENTS.md) for IODA, [coding_behavior.md](../../../coding_behavior.md) for simplicity-first bias, and [doc/AGENTS.md](../../../doc/AGENTS.md) for vault rules.
+Read [AGENTS.md](../../../AGENTS.md) for IODA, [coding_behavior.md](../../../coding_behavior.md) for simplicity-first bias, and [doc/AGENTS.md](../../../doc/AGENTS.md) for vault rules and `doc/specs/` behavioral contract notation.
 
-- Read selectively: `doc/design/*`, `doc/design/decisions/ADR-*.md`, active `doc/backlog/EPIC-NNN-*/` if relevant, and targeted `yoda/` + `tests/` files.
+- Read selectively: `doc/specs/*.md` (current external behavioral guarantees), `doc/design/*`, `doc/design/decisions/ADR-*.md`, active `doc/backlog/EPIC-NNN-*/` if relevant, and targeted `yoda/` + `tests/` files.
 - **Archive rule:** never browse or search `doc/backlog/archive/` to gather context; only follow a concrete link from a live document.
 
 ## Workflow
 
 ```
 - [ ] Problem / question framed
-- [ ] As-built baseline inspected in yoda/, tests/, and doc/design/
+- [ ] As-built baseline inspected in yoda/, tests/, doc/specs/, and doc/design/
 - [ ] 2–3 IODA-compliant options compared with one recommendation + size estimate
 - [ ] Observable user/operator choices surfaced and settled in conversation
 - [ ] (Only on user confirmation) TASK-NNN folder scaffolded or task.md updated
@@ -41,10 +41,10 @@ Read [AGENTS.md](../../../AGENTS.md) for IODA, [coding_behavior.md](../../../cod
 
 ### 1. Inspect the as-built baseline (read-only)
 
-Trace the relevant code path end-to-end (Integration → Core / Provider / Portal → API façade) so options rest on facts, not guesses:
+Trace the relevant code path end-to-end (Integration → Core / Provider / Portal → API façade) and check matching `doc/specs/<capability>.md` guarantees so options rest on facts, not guesses:
 
-- Current behavior, existing DTOs/contracts, and test seams (`tests/fakes.py`)
-- Applicable invariants (`ADR-000` sensitive data/logging, `ADR-004` grounded capability-agnostic delivery, IODA hard dependency rules)
+- Current external contract in `doc/specs/*.md`, internal protocols in `doc/design/*`, existing DTOs/contracts, and test seams (`tests/fakes.py`)
+- Applicable invariants (`ADR-000` sensitive data/logging, `ADR-001` user isolation, `ADR-004` grounded capability-agnostic delivery, IODA hard dependency rules)
 
 **Default state is strictly read-only:** do not edit `yoda/`, `tests/`, or `doc/` during exploration.
 
@@ -83,7 +83,7 @@ Write files **only** when the user asks to capture the result (e.g. «созда
      - **Description** — clear problem and target outcome
      - **Context (as-built baseline)** — concise factual summary of current code paths
      - **Scope boundary** — explicit **In scope** and **Out of scope** bullets
-     - **Notes** — every observable decision agreed during exploration (verbatim constraints, settings paths, edge-case choices)
+     - **Notes** — every observable decision agreed during exploration (verbatim constraints, settings paths, edge-case choices, and which `doc/specs/<capability>.md` guarantees will be `ADDED`/`MODIFIED`/`REMOVED` or whether the task is `None (internal slice).`)
 
 ## Do not
 

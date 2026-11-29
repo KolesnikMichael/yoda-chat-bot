@@ -27,7 +27,8 @@ ls -d doc/backlog/TASK-{NNN}-*
 
 1. **`task.md`** exists and is readable.
 2. **`requirements.md`** exists and is substantially filled (FR-N with testable acceptance criteria, no `Criterion 1` placeholders). If missing or a stub, **stop** and advise running **create-requirements**.
-3. If `design.md` is missing in the resolved task folder, initialize it from the `design` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
+3. If `design.md` is missing in the resolved task folder — or is still an unfilled legacy stub (`<yoda/...>`) — initialize/refresh it from the `design` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
+4. **Legacy pre-spec `requirements.md` backfill:** if `requirements.md` was already filled under the older layout (no `## Behavioral delta` section), backfill `## Behavioral delta` cleanly: for `integration_boundary: epic` members, insert `Owned by EPIC-NNN — see [[backlog/EPIC-NNN-slug/epic#Behavioral delta|epic.md#Behavioral delta]].` mechanically; for standalone / `task` / `checkpoint` tasks, insert `None (internal slice).` when `observable: no`, or propose the observable `Behavioral delta` patch via user confirmation (`questions.blocking` in cold mode).
 
 ## Documentation map
 
@@ -44,11 +45,12 @@ Per task folder (`doc/backlog/TASK-NNN-name/`):
 
 Broader context (read selectively):
 
-- **Epic membership:** if `task.md` has `epic: EPIC-NNN`, read `doc/backlog/EPIC-NNN-*/epic.md` + the master-design sections in `task.md` `## Master design`, and **reference** them (`[[<master-design>#Section]]`) instead of restating cross-task architecture. Flag any new cross-task decision for the master design.
+- **`doc/specs/*.md`:** read any capability spec referenced in `requirements.md#Behavioral delta` (or `epic.md#Behavioral delta` for `integration_boundary: epic` tasks) to verify external guarantee alignment.
+- **Epic membership:** if `task.md` has `epic: EPIC-NNN`, read `doc/backlog/EPIC-NNN-*/epic.md` (incl. `## Delivery profile` & `## Behavioral delta`) + the master-design sections in `task.md` `## Master design`, and **reference** them (`[[<master-design>#Section]]`) instead of restating cross-task architecture. Flag any new cross-task decision for the master design.
 - **Delivery profile (epic members):** read `epic.md` `## Delivery profile` and keep the two horizons separate:
   - **`internal_compat`** — if `none`, do NOT design shims or optional defaults for intermediate cross-task deploy states.
   - **`external_contract`** — ALWAYS in force at merge: keep migration/upgrade design that meets real Redis/ChromaDB data on first boot after merge.
-- `doc/design/`, `doc/design/decisions/ADR-*.md`, and linked dependency `design.md` files.
+- `doc/design/`, `doc/design/decisions/ADR-*.md`, and linked dependency `design.md` files — check whether any live cross-cutting protocol doc in `doc/design/*.md` is affected by this change.
 
 ## Workflow
 
@@ -87,7 +89,8 @@ Run dimensions 1–8 before finalizing architecture:
 - **Interfaces** — concrete method signatures, DTO fields, protocol contracts, and exact required user-visible strings. **Keep concise:** do not write full test bodies or step-by-step prose pseudocode of trivial glue; lock edge cases via FR criteria and 1-line contract invariants.
 - **System impact** — **canonical artifact inventory** consumed directly by `create-plan`, `implement-task`, and `review-task`:
   `| Path / class | IODA | Op | Change | FR |`
-  where `Op` is `create | edit | delete | rename`. List every production, wiring, spec, doc, and test file to touch — no vague aggregates like «mind changes». Verify IODA hard rules (Operations never depend on other Operations/Integrations).
+  where `Op` is `create | edit | delete | rename`. List every production, wiring, skill spec, runbook, live `doc/design/<subsystem>.md` protocol doc, and test file to touch — no vague aggregates like «mind changes». Verify IODA hard rules (Operations never depend on other Operations/Integrations).
+  - **Protocol-doc sync declaration:** explicitly state whether this task alters an existing cross-cutting protocol in `doc/design/*.md` (e.g. `agent-two-phase-protocol.md`, `agent-grounded-outcomes.md`, `agent-skill-selection.md`, `agent-execution-constraints.md`, `agent-timezone-scheduling.md`, `prompts/summarizer.md`). If **yes**, include a concrete `doc/design/<subsystem>.md` (`Op: edit`) row in the table; if **no**, write `Protocol docs (doc/design/*): none affected.` immediately below the table. *(Do not list `doc/specs/*` in `System impact` unless the task itself is a standalone docs task — `close-task` merges `Behavioral delta` into `doc/specs/` after review.)*
 - **Decisions made (from requirements review)** — include table if review resolved items; omit if none.
 - **Open questions** — `None.` (or strictly non-blocking items with owner and affected FRs).
 

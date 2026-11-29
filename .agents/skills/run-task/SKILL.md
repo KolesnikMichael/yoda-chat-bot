@@ -48,11 +48,11 @@ ls -d doc/backlog/TASK-{NNN}-*
 ## Prerequisites, auto-stub setup & model selection
 
 1. **`task.md` exists and is filled** (not a blank template stub). If `task.md` is a stub, stop and advise filling it or running **`explore-task`** first.
-2. **Ensure sibling stubs exist:** if any of `requirements.md`, `design.md`, `plan.md`, or `review.md` is missing in the task folder, create the missing stub(s) matching [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before launching phase subagents — do **not** stop to ask the user for template files.
+2. **Ensure sibling stubs exist (and refresh unfilled legacy stubs):** if any of `requirements.md`, `design.md`, `plan.md`, or `review.md` is missing in the task folder — or is still an unfilled old-template stub (`Criterion 1` without `## Behavioral delta` in `requirements.md`, or `<yoda/...>` without `Protocol docs` in `design.md`) — create/refresh the stub(s) matching [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) (for `requirements.md` in an epic member, check `epic.md` `integration_boundary` so `## Behavioral delta` uses `Owned by EPIC-NNN…` when `integration_boundary: epic`) before launching phase subagents — do **not** stop to ask the user for template files.
 3. **Select subagent models across 3 role buckets (+ already-filled artifact check in one `AskQuestion`):**
    - Inspect the live `<available_subagent_models>` list in the current session context (never hardcode model names — the catalog changes dynamically). Always display **human-readable model names** in `AskQuestion` labels and chat text (never raw kebab-case slugs unless the user wrote kebab-case).
    - **Zero-click bypass:** if the user's invoking message already specified models (e.g. «на текущей модели» → inherit for all buckets; «на Claude» → latest available slug of that family; or explicit per-role models), resolve directly without asking. If a user-named model is absent from `<available_subagent_models>`, **stop**, report it as unavailable, and list the available models — never substitute silently.
-   - **Otherwise, present one `AskQuestion` form** before spawning the first phase (if `requirements.md` / `design.md` / `plan.md` are already filled, include the **Keep vs Rerun** question in this same form; omit Bucket 1 if keeping already-filled specs+design):
+   - **Otherwise, present one `AskQuestion` form** before spawning the first phase (if `requirements.md` / `design.md` / `plan.md` are already filled, include the **Keep vs Rerun** question in this same form; omit Bucket 1 if keeping already-filled specs+design — *note: if keeping a legacy pre-spec `requirements.md` that lacks `## Behavioral delta` while skipping `create-design` too on a standalone/`task`/`checkpoint` task, advise rerunning `create-requirements` or `create-design` so `Behavioral delta` is populated*):
      - **Bucket 1 — Specs & Design (`create-requirements`, `create-design`):** put a frontier high-reasoning flagship first with `(Recommended)`, followed by `"Current session model"` and the remaining available models. *(If `task.md` already has `size: XS`, note in the prompt that `design` will be skipped on the `XS` fast-track.)*
      - **Bucket 2 — Plan, Code & Close (`create-plan`, `implement-task`, `close-task`):** put a fast, strong coding model first with `(Recommended)` (or `"Current session model"` on `XS`), followed by the remaining available models.
      - **Bucket 3 — Independent Review (`review-task`):** put a frontier high-reasoning flagship **from a different model family than Bucket 2's top recommendation** first with `(Recommended — cross-family review)`, followed by `"Current session model"` and the remaining available models. *(Omit Bucket 3 if the user already explicitly waived review.)*
@@ -96,7 +96,7 @@ size: <XS|S|M|L|XL or n/a>
 plan_needed: <yes|no or n/a>
 questions:
   blocking:
-    - "<verbatim question, proposed FR patch, or unapproved ADR/master-design confirmation>"
+    - "<verbatim question, proposed FR / Behavioral delta / epic.md#Behavioral delta patch, or unapproved ADR / master-design / doc/design protocol distillation confirmation>"
   assumptions:
     - text: "<internal decision/assumption already written into the artifact>"
       where: "<artifact section>"
@@ -110,7 +110,7 @@ questions:
       observable: yes | no
 files:
   - <absolute paths written or updated>
-gate: "<one sentence: artifact readiness; for design include plan_needed; for review include verdict & pytest; for close include task.md status, pytest freshness, & epic one-liner if epic member>"
+gate: "<one sentence: artifact readiness; for design include plan_needed; for review include verdict & pytest; for close include task.md status, pytest freshness, doc/specs sync, & epic one-liner if epic member>"
 ```
 
 Phase addenda (append only the matching row):
@@ -118,13 +118,14 @@ Phase addenda (append only the matching row):
 | Phase | Addendum |
 |-------|----------|
 | `implement-task`, `close-task` | Run pytest via `.venv/bin/python`. Do not push. Do not commit unless user decisions above explicitly requested commits. |
-| `review-task` | Read-only on code and tests: write `review.md` only. Do not commit or change `task.md` status. |
+| `review-task` | Read-only on code, tests, and `doc/specs/*`: write `review.md` only. Do not commit or change `task.md` status. |
 | `implement-task` after `verdict: fix` | `review.md` has `verdict: fix`. Follow `implement-task` resume-after-review rules and fix open findings only. |
 
 ### What counts as `observable: yes` vs `observable: no`
 
-- **`observable: yes` (stops the chain if ambiguous):** Telegram user-visible behavior, reply/warning semantics, confirmation flows, privacy/erasure guarantees (`ADR-000` / `ADR-004`); what user data/profiles/jobs/summaries are persisted, migrated, or deleted in Redis or ChromaDB (`external_contract`); `settings.json` keys/defaults; CLI flags/exit behavior; operator runbooks or admin notifications.
-- **`observable: no` (does NOT stop the chain):** IODA class/method decomposition and naming (within IODA rules), private helpers, internal `ToolResult.output` strings not promised verbatim to end users, debug/exception log wording compliant with `ADR-000`, test file/fixture layout, and call ordering with identical observable postconditions.
+- **`observable: yes` (stops the chain if ambiguous; maps to `Behavioral delta`):** Telegram user-visible behavior, reply/warning semantics, confirmation flows, privacy/erasure guarantees (`ADR-000` / `ADR-001` / `ADR-004`); what user data/profiles/jobs/summaries are persisted, migrated, or deleted in Redis or ChromaDB (`external_contract`); `settings.json` keys/defaults; CLI flags/exit behavior; operator runbooks or admin notifications.
+- **`observable: no` (does NOT stop the chain; `None (internal slice).` when whole task is internal):** IODA class/method decomposition and naming (within IODA rules), private helpers, internal `ToolResult.output` strings not promised verbatim to end users, debug/exception log wording compliant with `ADR-000`, test file/fixture layout, and call ordering with identical observable postconditions.
+- **Mechanical spec/protocol sync (never stops the chain):** writing `None (internal slice).` when no `observable: yes` behavior changes; merging already-authored `Behavioral delta` blocks (from `requirements.md` or `epic.md#Behavioral delta` with `realized_by` done + `synced: no`) into `doc/specs/<capability>.md` and flipping `synced: no → yes` in `epic.md` during `close-task`; updating an existing `doc/design/<subsystem>.md` already scheduled in `System impact` or reconciling mechanical code-map drift. Stop via `questions.blocking` **only** for unapproved new `epic.md#Behavioral delta` patches, FR/`Behavioral delta` divergences, or unapproved new `ADR-NNN` / master-design / epic-close `doc/design/<subsystem>.md` distillation proposals.
 
 ## Questions & assumptions routing
 
@@ -134,20 +135,20 @@ Phase addenda (append only the matching row):
 | `assumptions` with `observable: no` | **Continue without stopping.** Append verbatim to **Accepted internal assumptions & non-blocking items** so downstream phases stay consistent, and include in the final report. |
 | `deferred` with `blocking: no` (`owner: follow-up` out-of-scope proposals, or in-task items with `observable: no`, owner, and FR ids) | **Continue without stopping.** Forward in-task items in **Accepted internal assumptions & non-blocking items**; collect `owner: follow-up` items for the final report. |
 
-**Requirements gap found during `create-design`:** if `create-design` proposes an FR patch in `blocking`, show it to the user; once confirmed, `resume` that same `create-design` agent with permission to update `requirements.md` and finish `design.md`.
+**Patch / confirmation handoffs:** if `create-requirements` or `close-task` proposes an `epic.md#Behavioral delta` patch (or `close-task` proposes an ADR / master-design update / `doc/design/<subsystem>.md` distillation), or if `create-design` proposes an FR / `Behavioral delta` patch in `blocking`, show it to the user; once confirmed, `resume` that **same** subagent with permission to apply the approved edit and finish the phase.
 
 ## Track routing & mechanical gates
 
 Check structure only — do not re-judge prose quality in the dispatcher:
 
 1. **After `create-requirements`:**
-   - Gate: `status: completed`, `blocking` clear, `requirements.md` has `### FR-` headings and no `Criterion 1`.
+   - Gate: `status: completed`, `blocking` clear, `requirements.md` has `## Behavioral delta` (no `<Guarantee title>` or `<capability>` stub placeholders) and `### FR-` headings (no `Criterion 1`).
    - Route by `size`:
      - **`XL`** → stop and report advice to run **`create-epic`**.
      - **`XS`** when `task.md` has `size: XS` **and** `requirements.md` has `## System impact` → **skip `create-design` and `create-plan`**, go to **`implement-task`**.
      - **Otherwise** (`S`, `M`, `L`, or `XS` without `## System impact`) → go to **`create-design`**.
 2. **After `create-design`:**
-   - Gate: `status: completed`, `blocking` clear, `design.md` has `## Interfaces` and concrete `## System impact` (no `<yoda/...>` or vague aggregates), `Open questions` is `None.` or accepted non-blocking items.
+   - Gate: `status: completed`, `blocking` clear, `design.md` has `## Interfaces` and concrete `## System impact` (no `<yoda/...>` or vague aggregates; either concrete `doc/design/*.md` row(s) or `Protocol docs (doc/design/*): none affected.`), `Open questions` is `None.` or accepted non-blocking items.
    - Route by `size` & `plan_needed` (in `design.md` frontmatter):
      - **`XL`** → stop and report advice to run **`create-epic`** using `design.md` as seed.
      - **`plan_needed: no`** → **skip `create-plan`**, go to **`implement-task`**.
@@ -160,14 +161,14 @@ Check structure only — do not re-judge prose quality in the dispatcher:
    - `verdict` is `pass`, `pass-with-follow-ups`, or `waived` → go to **`close-task`**.
    - `verdict: fix` → spawn a **new** `implement-task` (with fix addendum), then a **new** `review-task`. Stop and show open findings if still `fix` after **2** fix rounds.
 6. **After `close-task`:**
-   - Gate: `task.md` frontmatter has `status: done`.
+   - Gate: `task.md` frontmatter has `status: done` (and when `Behavioral delta` applied at close, touched `doc/specs/*.md` files appear in `files`).
 
 ## Final report
 
 When `close-task` finishes, report concisely:
 
 1. Track executed (`XS` fast-track / `S` direct / `Full`), models used per bucket (human-readable names), and phase gate results (incl. fix rounds, if any)
-2. `task.md` status, `review.md` verdict, and `pytest` status
+2. `task.md` status, `review.md` verdict, `pytest` status, and any synced `doc/specs/*.md` / `doc/design/*.md` / `ADR-NNN` files
 3. Internal assumptions (`observable: no`) auto-accepted along the run (one bullet each, for visibility)
 4. Commits (yes/no) + any follow-up proposals from `close-task`
 5. Epic status sentence from `close-task` (if epic member)

@@ -39,9 +39,9 @@ const rawEpic = (await tp.system.prompt("Epic ID/folder (e.g. EPIC-001) or blank
 let epicDir = "";
 let epic = "";
 if (rawEpic) {
-  const m = rawEpic.match(/^(EPIC-\d+)/i);
+  const m = rawEpic.match(/^EPIC-(\d+)/i);
   if (!m) { new Notice("Invalid epic identifier: " + rawEpic); return; }
-  epic = m[1].toUpperCase();
+  epic = "EPIC-" + String(parseInt(m[1], 10)).padStart(3, "0");
   const backlogRoot = app.vault.getAbstractFileByPath("backlog");
   const found = backlogRoot && backlogRoot.children
     ? backlogRoot.children.find(c => c.children && (c.name === rawEpic || c.name.startsWith(epic + "-")))
@@ -50,6 +50,18 @@ if (rawEpic) {
 }
 const inEpic     = epic.length > 0;
 const epicBranch = inEpic ? "feat/" + epicDir : "";
+let epicOwnsDelta = inEpic;
+let epicStrategy  = "epic-branch";
+if (inEpic) {
+  const epicFile = app.vault.getAbstractFileByPath("backlog/" + epicDir + "/epic.md");
+  if (epicFile && !epicFile.children) {
+    const epicText = await app.vault.cachedRead(epicFile);
+    const bm = epicText.match(/\*\*integration_boundary:\*\*\s*`?(task|checkpoint|epic)`?/);
+    if (bm && bm[1] !== "epic") epicOwnsDelta = false;
+    const sm = epicText.match(/\*\*integration_strategy:\*\*\s*`?(epic-branch|trunk-based|sequential-branches)`?/);
+    if (sm) epicStrategy = sm[1];
+  }
+}
 
 const slug   = name.trim().replace(/\s+/g, "-");
 const id     = "TASK-" + String(numInt).padStart(3, "0");
@@ -74,7 +86,26 @@ const requirements = [
   "",
   "Why this task is needed. What problem it solves, for whom, under what conditions.",
   "",
-  "## Functional requirements",
+  "## Behavioral delta",
+  "",
+  ...(epicOwnsDelta ? [
+    "Owned by " + epic + " — see [[backlog/" + epicDir + "/epic#Behavioral delta|epic.md#Behavioral delta]].",
+  ] : [
+    "<!-- External user/operator contract only: strictly NO Python classes, methods, DTOs, or IODA layers. -->",
+    "<!-- Write \"None (internal slice).\" for pure refactors/internal slices, or list ADDED / MODIFIED / REMOVED blocks: -->",
+    "",
+    "### <Guarantee title>",
+    "- **Spec:** `doc/specs/<capability>.md`",
+    "- **Operation:** `ADDED`",
+    "",
+    "The system MUST ...",
+    "",
+    "#### Scenario: <Scenario name>",
+    "- **WHEN** ...",
+    "- **THEN** ...",
+  ]),
+  "",
+  "## Task requirements",
   "",
   "### FR-1: Requirement name",
   "",
@@ -129,10 +160,13 @@ const design = [
   "## System impact",
   "",
   "Canonical artifact inventory (used directly by `create-plan`, `implement-task`, and `review-task`).",
+  "<!-- Include a doc/design/<subsystem>.md row if a cross-cutting protocol changes; doc/specs/* is synced at close-task from Behavioral delta. -->",
   "",
   "| Path / class | IODA | Op | Change | FR |",
   "|--------------|------|----|--------|----|",
   "| <yoda/...> | Integration / Core / Provider / Portal / Data / API | create / edit / delete / rename | summary of change | FR-N |",
+  "",
+  "Protocol docs (`doc/design/*`): none affected.",
   "",
   "## Open questions",
   "",
@@ -154,7 +188,7 @@ const plan = [
   "",
   "## Context to load",
   "",
-  "- [[" + folder + "/requirements|requirements]] — FR-1…FR-N and acceptance criteria",
+  "- [[" + folder + "/requirements|requirements]] — Behavioral delta and FR-1…FR-N",
   "- [[" + folder + "/design|design]] — «Interfaces», «Key decisions», and «System impact» (canonical file inventory)",
   "- AGENTS.md (IODA + coding guidelines), coding_behavior.md",
   ...(inEpic ? ["- [[backlog/" + epicDir + "/epic|" + epic + "]] + its master design — Delivery profile & cross-task anchors"] : []),
@@ -164,7 +198,9 @@ const plan = [
   "",
   "- [ ] Working tree has no unrelated edits (`git status`; task/epic `*.md` docs are allowed)",
   ...(inEpic
-    ? ["- [ ] On shared epic branch `" + epicBranch + "` (resolve from epic `Delivery profile`; create from `main` only on the first task)"]
+    ? [epicStrategy === "epic-branch"
+        ? "- [ ] On shared epic branch `" + epicBranch + "` (resolve from epic `Delivery profile`; create from `main` only on the first task)"
+        : "- [ ] On target branch resolved from epic `Delivery profile` (`" + epicStrategy + "`)"]
     : ["- [ ] On feature branch `<branch from frontmatter>` (create from `main` on first start)"]),
   "- [ ] Baseline tests green: `.venv/bin/python -m pytest`",
   "",

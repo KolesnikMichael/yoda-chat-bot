@@ -34,20 +34,24 @@ Apply **before** writing or finalizing `design.md`. For each dimension, mark **P
 ### 4. Consistency
 
 - FRs do not contradict each other.
-- Requirements align with `task.md` (scope, terminology).
+- **`Behavioral delta` ↔ `FR` alignment:**
+  - `requirements.md#Behavioral delta` matches the task's `integration_boundary` (`None (internal slice).`, task-owned `ADDED`/`MODIFIED`/`REMOVED` blocks on `doc/specs/<capability>.md`, or `Owned by EPIC-NNN` pointer aligned with `epic.md#Behavioral delta`).
+  - Zero User Stories and zero Python class/method/DTO/IODA layer names appear in `Behavioral delta`.
+  - Every scenario in `Behavioral delta` (or in `epic.md#Behavioral delta` realized by this task) traces to at least one `FR-N` acceptance criterion, and no `FR-N` introduces an observable user/operator behavioral change omitted from `Behavioral delta`.
+- Requirements align with `task.md` (scope, terminology) and live `doc/specs/*.md`.
 - No conflict between FRs and linked ADRs / design docs.
 - Dependency task requirements are explicitly superseded or extended, not silently ignored.
 
-**Conflict signals:** FR-7 changes a contract that FR-5 still assumes in its old form without resolution.
+**Conflict signals:** FR-7 changes a contract that FR-5 still assumes in its old form without resolution; FR-3 alters observable Telegram/settings/erasure behavior while `Behavioral delta` says `None (internal slice).`; Python class/DTO/IODA names leaked into `Behavioral delta`.
 
 ### 5. Alignment with project design
 
 - Respects ADRs in `doc/design/decisions/`.
-- Fits `doc/design/` boundaries and naming.
+- Fits `doc/design/` cross-cutting protocol boundaries and naming; identifies whether any existing live protocol doc in `doc/design/*.md` must be updated to stay truthful after this task.
 - Reuses patterns from related task `design.md` and existing modules.
-- New cross-cutting decisions flagged for ADR if they affect multiple tasks.
+- New cross-cutting invariants flagged for ADR if they affect multiple tasks.
 
-**Gap signals:** new contract style unlike existing modules; behavior that conflicts with a documented design doc.
+**Gap signals:** new contract style unlike existing modules; behavior that alters a documented `doc/design/*.md` protocol without scheduling a protocol-doc update.
 
 ### 6. IODA compliance
 
@@ -75,6 +79,7 @@ Apply **before** writing or finalizing `design.md`. For each dimension, mark **P
 Apply at the **end** of design work, before declaring `design.md` ready for `implement-task` (`plan_needed: no`) or `create-plan` (`plan_needed: yes`).
 
 - «System impact» contains concrete paths/classes **with `IODA` categories and `Op` (`create | edit | delete | rename`)** — no vague phrases like "mind changes" or "memory updated".
+- «System impact» explicitly records `doc/design/*.md` protocol synchronization: either concrete `doc/design/<subsystem>.md` row(s) in the table, or `Protocol docs (doc/design/*): none affected.` right below it.
 - Each FR-N has at least one artifact in the impact table (unless explicitly flagged as requirements-only).
 - «Open questions» = `None.` or marked non-blocking with owner and affected FRs.
 - Interface snippets are concrete (no `Component A`, `Option A`, `field: str` placeholders) and concise (signatures + invariants, not test code dumps).

@@ -68,7 +68,7 @@ Broader context (read selectively):
 - **Conventional Yoda stage order:** `Data/DTO → Core (pure logic) → Provider/Portal/API → Integration/Wiring → Docs/Runbooks`. Every stage must leave the repository in a green-test state (`**Checkpoint Stage N:**`).
 - **Land tests and doc updates inline:** each step or stage **must** land the unit/integration tests and doc edits its own work calls for. **Do NOT add a boilerplate `Stage N: Test sweep & coverage`** that merely re-runs `pytest` on `Files: none`. Add a final integration stage **only** when cross-stage end-to-end wiring cannot be exercised in earlier stages.
 - **Step structure (`- [ ] **N.M** Title`):**
-  - `Files:` concrete file paths from `design.md#System impact` (every row in `System impact` must be covered by at least one step).
+  - `Files:` concrete file paths from `design.md#System impact` (every row in `System impact` — including any scheduled `doc/design/<subsystem>.md` protocol update — must be covered by at least one step; `doc/specs/*` is synced later by `close-task` from `Behavioral delta`).
   - `Action:` **1–3 concise sentences** naming the IODA category and linking to `[[design#Interfaces]]` / `[[design#Decision N]]`. **Never** paste method bodies, full doc copy, or multi-bullet test implementations already specified in `design.md` or `requirements.md`.
   - `Verify:` exact command. **TDD default:** behavioral steps write the failing test first (red), then implement (green) — e.g. `.venv/bin/python -m pytest tests/test_x.py -k test_y`.
   - `Commit:` `feat(TASK-NNN): N.M <subject>` (`fix`, `refactor`, `test`, `docs`, `chore` as appropriate).

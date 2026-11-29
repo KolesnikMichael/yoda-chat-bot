@@ -108,7 +108,7 @@ If verification fails and cannot be fixed within the current step/contract scope
 
 - Run `git checkout main` when already on the resolved epic/task branch, or code directly on `main`
 - Mark steps or DoD items `[x]` while tests fail
-- Flip `task.md` to `status: done` (belongs to `close-task`)
+- Flip `task.md` to `status: done` or merge `Behavioral delta` into `doc/specs/` (both belong to `close-task`)
 - Edit `requirements.md` or `design.md` without user confirmation
 - Commit unless requested by the user
 

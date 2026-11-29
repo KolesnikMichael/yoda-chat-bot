@@ -24,15 +24,15 @@ ls -d doc/backlog/TASK-{NNN}-*
 
 ## Prerequisites & contract resolution
 
-1. Read root [AGENTS.md](../../../AGENTS.md) (IODA + coding guidelines) and [coding_behavior.md](../../../coding_behavior.md).
-2. Read `task.md` (`epic`, `Scope boundary`, `Notes`). If `task.md` has `epic: EPIC-NNN`, also read `doc/backlog/EPIC-NNN-*/epic.md` (`## Delivery profile`: `internal_compat` vs `external_contract`) and the master-design sections listed in `task.md` `## Master design`.
+1. Read root [AGENTS.md](../../../AGENTS.md) (IODA + coding guidelines), [doc/AGENTS.md](../../../doc/AGENTS.md) (`doc/specs/` & `Behavioral delta` rules), and [coding_behavior.md](../../../coding_behavior.md).
+2. Read `task.md` (`epic`, `Scope boundary`, `Notes`). If `task.md` has `epic: EPIC-NNN`, also read `doc/backlog/EPIC-NNN-*/epic.md` (`## Delivery profile`: `integration_boundary`, `internal_compat` vs `external_contract`; plus `## Behavioral delta`) and the master-design sections listed in `task.md` `## Master design`.
 3. If `review.md` is missing in the task folder, initialize it from the `review` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md).
 4. Resolve the **active contract** in order:
-   - **Plan track (`Full`):** `plan.md` has filled `### Stage` steps (all `- [x]`, unless user asked for a mid-task review) + `design.md` (`Interfaces`, `Key decisions`, `System impact`) + `requirements.md`. *(For older tasks without `design#System impact` `Op`, fall back to `plan.md#Files & artifacts`.)*
+   - **Plan track (`Full`):** `plan.md` has filled `### Stage` steps (all `- [x]`, unless user asked for a mid-task review) + `design.md` (`Interfaces`, `Key decisions`, `System impact`) + `requirements.md` (`Behavioral delta` + `Task requirements` / legacy `Functional requirements`). *(For older tasks without `design#System impact` `Op`, fall back to `plan.md#Files & artifacts`.)*
    - **Design-direct track (`S-fast`):** `plan.md` is stub/absent, `design.md` is filled (`plan_needed: no`, concrete `Interfaces` + `System impact`) + `requirements.md`.
-   - **`XS` fast-track:** `plan.md` and `design.md` are stubs/absent, `task.md` has `size: XS`, and `requirements.md` has `FR-N` + `## System impact`.
-5. Read `implementation-notes.md` if present (known divergences / workarounds).
-6. **Read-only on code:** never edit production code, tests, or `task.md` status; write **only** `review.md`.
+   - **`XS` fast-track:** `plan.md` and `design.md` are stubs/absent, `task.md` has `size: XS`, and `requirements.md` has `Behavioral delta` + `FR-N` + `## System impact`.
+5. Read `implementation-notes.md` if present (known divergences / workarounds) and any live `doc/design/*.md` protocol doc touched or implicated by the diff.
+6. **Read-only on code:** never edit production code, tests, `doc/specs/*`, or `task.md` status; write **only** `review.md`.
 
 ### Skip (`waived`)
 
@@ -61,19 +61,21 @@ Sections:
 
 ```
 - [ ] Task folder & active contract resolved (review.md initialized if missing)
-- [ ] git status / git diff compared against System impact inventory
-- [ ] FR matrix audited (code + test strength per acceptance criterion)
+- [ ] git status / git diff compared against System impact inventory & doc/design/* protocol sync
+- [ ] FR matrix & Behavioral delta consistency audited (code + test strength per acceptance criterion)
 - [ ] IODA hard rules, coding guidelines, design contracts, & Out-of-scope checked
 - [ ] Full pytest executed (.venv/bin/python -m pytest)
 - [ ] review.md written (verdict + pytest + Findings + History row)
 ```
 
-### 1. Audit diff, FR coverage, IODA, and contracts
+### 1. Audit diff, FR coverage, `Behavioral delta`, IODA, and contracts
 
 1. **Diff scope:** inspect uncommitted changes (`git status`, `git diff --stat`, plus untracked task files) **and** any commits already made for this task (`git log --grep="TASK-NNN" --stat` on shared epic branches, or `git diff --stat main...HEAD` on a dedicated standalone branch) so committed work is included without misattributing sibling epic commits. Flag missing planned files, unexpected out-of-scope edits, or accidental secret leaks.
-2. **FR matrix:** verify every `FR-N` in `requirements.md` against actual code and test assertions. Mark **`weak`** when behaviour exists roughly, but tests only cover happy-path or miss an explicit acceptance bullet (e.g. error/isolation/rollback case). Unwaived `gap` or High/core-FR `weak` requires `verdict: fix`.
+2. **FR matrix & `Behavioral delta` alignment:**
+   - Verify every `FR-N` in `requirements.md` against actual code and test assertions. Mark **`weak`** when behaviour exists roughly, but tests only cover happy-path or miss an explicit acceptance bullet (e.g. error/isolation/rollback case). Unwaived `gap` or High/core-FR `weak` requires `verdict: fix`.
+   - Verify `requirements.md#Behavioral delta` (or `epic.md#Behavioral delta` blocks with `realized_by: TASK-NNN` when `integration_boundary: epic` — which remains authoritative even if a legacy `requirements.md` predates the `Owned by EPIC-NNN` line): confirm as-built observable behavior matches the declared `Guarantee` / `WHEN`/`THEN` scenarios, that observable changes were not mislabeled `None (internal slice).` (or omitted from `epic.md#Behavioral delta`), and that zero Python class/method/DTO/IODA names leaked into `Behavioral delta`. *(If a legacy standalone `requirements.md` predates `## Behavioral delta` altogether, do not fail `verdict: fix` solely for the missing section — carry any needed `doc/specs/` update as a `Follow-up` for `close-task`.)*
 3. **IODA & guidelines:** verify single IODA category + naming (`*Core`, `*Provider`, `*Portal`), zero `Operation → Operation/Integration` dependencies, API façades at edges only, fail-fast validation, type hints, `@staticmethod`, and `logger.debug` on user data (`ADR-000`).
-4. **Contracts & Out-of-scope:** verify `design.md` `Interfaces` / `Key decisions` (when present) and confirm `Out of scope` items were not snuck in.
+4. **Contracts, live `doc/design/*.md` protocols, & Out-of-scope:** verify `design.md` `Interfaces` / `Key decisions` (when present), confirm `Out of scope` items were not snuck in, and verify that any existing cross-cutting protocol doc in `doc/design/*.md` affected by the diff (or listed in `System impact`) was updated in step with the code.
 5. **Tests:** run `.venv/bin/python -m pytest`. Red suite → `verdict: fix` and `pytest: fail`.
 
 ### 2. Classify severity & set verdict
@@ -81,7 +83,7 @@ Sections:
 | Severity | Examples | Blocks close? |
 |----------|----------|---------------|
 | **High** | IODA violation; missing FR behaviour; `ADR-000` leak; red `pytest` | Yes (`verdict: fix`) |
-| **Medium** | Core FR test `weak` vs acceptance criteria; contract mismatch | Yes unless waived (`verdict: fix`) |
+| **Medium** | Core FR test `weak` vs acceptance criteria; contract/`Behavioral delta` mismatch or internal-name leak; stale affected `doc/design/*.md` protocol doc | Yes unless waived (`verdict: fix`) |
 | **Low / Info** | Minor style, doc polish, known deferred follow-up | No (`pass-with-follow-ups`) |
 
 - `pass` → no open findings → hand off to **close-task**
