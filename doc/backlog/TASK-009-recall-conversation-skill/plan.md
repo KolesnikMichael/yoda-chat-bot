@@ -1,113 +1,58 @@
 ---
 id: TASK-009
 doc: plan
-updated: 2026-06-09
+updated: 2026-11-29
 last_step: 
 branch: 
 ---
 
 # TASK-009: recall conversation skill — Implementation plan
 
-← [[task|Back to task]] | [[requirements|Requirements]] | [[design|Design]]
-
-## Overview
-
-One paragraph: what we build and why. Minimal context to grasp the task without opening task.md.
-
-## Goal / Non-goals
-
-- **Goal:** observable end state after the plan is executed.
-- **Non-goals:** what we explicitly do not do (from requirements Out of scope).
+← [[backlog/TASK-009-recall-conversation-skill/task|Back to task]] | [[backlog/TASK-009-recall-conversation-skill/requirements|Requirements]] | [[backlog/TASK-009-recall-conversation-skill/design|Design]]
 
 ## Context to load
 
-Files to read before starting:
-
-- [[requirements]] — FR-1…FR-N and acceptance criteria
-- [[design]] — «Architecture», «Interfaces», «System impact»
+- [[backlog/TASK-009-recall-conversation-skill/requirements|requirements]] — Behavioral delta and FR-1…FR-N
+- [[backlog/TASK-009-recall-conversation-skill/design|design]] — «Interfaces», «Key decisions», and «System impact» (canonical file inventory)
 - AGENTS.md (IODA + coding guidelines), coding_behavior.md
-- <!-- ADR-XXX, related TASK design.md, runbooks — as needed -->
+- [[backlog/EPIC-001-chat-context-management/epic|EPIC-001]] + its master design — Delivery profile & cross-task anchors
+- <!-- Target yoda/ and tests/ files, ADRs, runbooks — as needed -->
 
 ## Pre-flight
 
-Mandatory conditions before implementation starts.
-If any item below fails and cannot be satisfied immediately, do not proceed to implementation.
-
-- [ ] `git checkout main && git pull` — main is up to date
-- [ ] `git status` — working tree is clean
-- [ ] `git checkout -b <branch from frontmatter>` — feature branch created
-- [ ] `.venv` active and dependencies installed
+- [ ] Working tree has no unrelated edits (`git status`; task/epic `*.md` docs are allowed)
+- [ ] On shared epic branch `feat/EPIC-001-chat-context-management` (resolve from epic `Delivery profile`; create from `main` only on the first task)
 - [ ] Baseline tests green: `.venv/bin/python -m pytest`
-
-## Files & artifacts
-
-| Path | IODA | Op | FR |
-|------|------|----|----|
-| <yoda/path/to/file.py> | Integration / Core / Provider / Portal / Data / API | create / edit / delete | FR-N |
 
 ## Stages
 
 ### Stage 1: Name
 
-**Goal:** what is done after the stage.
+**Goal:** verifiable slice that ends in a green suite.
 
 - [ ] **1.1** Short step name
   - Files: <paths>
-  - Action: what exactly to do (cite IODA category + concrete symbols from design)
-  - Verify: for behavioral steps write the test first (red), then implement (green) — `.venv/bin/python -m pytest tests/test_x.py::test_y`
+  - Action: 1–3 concise sentences citing IODA category + [[backlog/TASK-009-recall-conversation-skill/design#Interfaces|Interfaces]] / [[backlog/TASK-009-recall-conversation-skill/design#Decision 1: Name|Decision 1]] (do not paste method bodies or test code)
+  - Verify: TDD (red → green) — `.venv/bin/python -m pytest tests/test_x.py -k test_y`
   - Commit: `feat(TASK-009): 1.1 <subject>`
 
-- [ ] **1.2** Next step
-  - Files:
-  - Action:
-  - Verify:
-  - Commit: `feat(TASK-009): 1.2 <subject>`
+**Checkpoint Stage 1:** `.venv/bin/python -m pytest`
 
-**Checkpoint Stage 1:** full suite green — `.venv/bin/python -m pytest`.
+<!-- Land unit/integration tests and doc updates inside the stage that introduces the behavior. Add a final integration stage ONLY when cross-stage checks cannot run earlier. Add a Stage dependencies mermaid ONLY when stages branch in parallel. -->
 
----
+## FR coverage
 
-### Stage N: Test sweep & coverage
+| FR | Steps | Tests / check |
+|----|-------|---------------|
+| FR-1 | 1.1 | `tests/test_x.py::test_y` |
 
-- [ ] **N.1** Cover every FR's acceptance criteria with tests
-  - Files: tests/test_*.py (fakes in tests/fakes.py; mock API façades)
-  - Action: add/extend unit + integration tests for FR-1…FR-N
-  - Verify: `.venv/bin/python -m pytest`
-  - Commit: `test(TASK-009): N.1 <subject>`
+## Rollback & risks
 
-- [ ] **N.2** Manual AC check
-  - FR-1: <observable check>
-  - FR-2: <observable check>
-
-## Stage dependencies
-
-```mermaid
-graph LR
-    S1[Stage 1] --> S2[Stage N]
-```
-
-## FR coverage (traceability)
-
-| FR | Steps | Verification |
-|----|-------|--------------|
-| FR-1 | 1.1, N.1 | unit + manual |
-
-## Risks
-
-| Risk | Probability | Impact | Mitigation |
-|------|-------------|--------|------------|
-| | | | |
-
-## Rollback
-
-- Code: `git revert` the merge commit or reset the branch.
-- State: how to clear/restore Redis or ChromaDB entries if a step writes persistent state.
+- Code-only: `git revert` (add persistent-state cleanup or non-trivial runtime risks only when applicable).
 
 ## Definition of Done
 
 - [ ] All plan steps checked
-- [ ] All acceptance criteria from requirements.md pass
+- [ ] All FR acceptance criteria covered by tests and passing
 - [ ] Full suite green: `.venv/bin/python -m pytest`
 - [ ] IODA + coding guidelines (AGENTS.md) respected
-- [ ] `task.md`: `status: done`, `updated: <today>`
-- [ ] `design.md` / ADR updated if execution diverged from the plan

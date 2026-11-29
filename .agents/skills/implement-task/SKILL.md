@@ -45,7 +45,7 @@ Resolve the **active execution contract** in this exact order:
      - `epic-branch` → single shared branch (`branch:` frontmatter / `Delivery profile`)
      - `trunk-based` → per-task branch pattern from `Delivery profile`
      - `sequential-branches` → branch from the decomposition table's `Branch`/`Checkpoint` column
-   - **Standalone task:** use `plan.md` `branch:` if non-empty; otherwise `feat/<hyphenated-task-folder-name>` (replace any spaces in the folder name with `-`, e.g. `feat/TASK-024-admin-notify-critical-errors`). On the Plan track, write that value into `plan.md` `branch:`.
+   - **Standalone task:** use `plan.md` `branch:` if non-empty; otherwise `feat/<task-folder-name>` (e.g. `feat/TASK-024-admin-notify-critical-errors`). On the Plan track, write that value into `plan.md` `branch:`.
 
 2. **Check `git status` and `git branch --show-current`:**
    - Untracked or modified `*.md` files under the **current task folder** (and active `doc/backlog/EPIC-NNN-*/` for epic members) are expected — ship them with the task commits.
@@ -57,7 +57,7 @@ Resolve the **active execution contract** in this exact order:
 
 ### Step 2: Validate file inventory & baseline suite
 
-- Confirm existing `edit` / `delete` / `rename` targets in `design.md#System impact` (or `requirements.md#System impact` on `XS`, or legacy `plan.md#Files & artifacts`) exist in the repo. If a target was renamed or moved unexpectedly — **STOP** and report.
+- Confirm existing `edit` / `delete` / `rename` targets in `design.md#System impact` (or `requirements.md#System impact` on `XS`) exist in the repo. If a target was renamed or moved unexpectedly — **STOP** and report.
 - Run task-specific `Pre-flight` checks (if on Plan track) and confirm baseline tests pass:
   ```bash
   .venv/bin/python -m pytest

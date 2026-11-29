@@ -1,7 +1,7 @@
 ---
 id: TASK-022
 doc: requirements
-updated: 2026-07-22
+updated: 2026-11-29
 ---
 
 # TASK-022: live agent eval improvements — Requirements
@@ -12,7 +12,22 @@ updated: 2026-07-22
 
 Why this task is needed. What problem it solves, for whom, under what conditions.
 
-## Functional requirements
+## Behavioral delta
+
+<!-- External user/operator contract only: strictly NO Python classes, methods, DTOs, or IODA layers. -->
+<!-- Write "None (internal slice)." for pure refactors/internal slices, or list ADDED / MODIFIED / REMOVED blocks: -->
+
+### <Guarantee title>
+- **Spec:** `doc/specs/<capability>.md`
+- **Operation:** `ADDED`
+
+The system MUST ...
+
+#### Scenario: <Scenario name>
+- **WHEN** ...
+- **THEN** ...
+
+## Task requirements
 
 ### FR-1: Requirement name
 

@@ -1,14 +1,14 @@
 ---
 id: TASK-011
 doc: review
-updated: 2026-07-19
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-011: inline summary excess rebalance — Review
 
-← [[task|Back to task]] | [[plan|Plan]]
+← [[backlog/TASK-011-inline-summary-excess-rebalance/task|Back to task]] | [[backlog/TASK-011-inline-summary-excess-rebalance/design|Design]] | [[backlog/TASK-011-inline-summary-excess-rebalance/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

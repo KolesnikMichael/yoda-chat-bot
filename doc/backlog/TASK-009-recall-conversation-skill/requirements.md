@@ -1,18 +1,22 @@
 ---
 id: TASK-009
 doc: requirements
-updated: 2026-06-09
+updated: 2026-11-29
 ---
 
 # TASK-009: recall conversation skill — Requirements
 
-← [[task|Back to task]]
+← [[backlog/TASK-009-recall-conversation-skill/task|Back to task]]
 
 ## Context
 
 Why this task is needed. What problem it solves, for whom, under what conditions.
 
-## Functional requirements
+## Behavioral delta
+
+Owned by EPIC-001 — see [[backlog/EPIC-001-chat-context-management/epic#Behavioral delta|epic.md#Behavioral delta]].
+
+## Task requirements
 
 ### FR-1: Requirement name
 

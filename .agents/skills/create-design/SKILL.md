@@ -26,9 +26,8 @@ ls -d doc/backlog/TASK-{NNN}-*
 ## Prerequisites
 
 1. **`task.md`** exists and is readable.
-2. **`requirements.md`** exists and is substantially filled (FR-N with testable acceptance criteria, no `Criterion 1` placeholders). If missing or a stub, **stop** and advise running **create-requirements**.
-3. If `design.md` is missing in the resolved task folder — or is still an unfilled legacy stub (`<yoda/...>`) — initialize/refresh it from the `design` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
-4. **Legacy pre-spec `requirements.md` backfill:** if `requirements.md` was already filled under the older layout (no `## Behavioral delta` section), backfill `## Behavioral delta` cleanly: for `integration_boundary: epic` members, insert `Owned by EPIC-NNN — see [[backlog/EPIC-NNN-slug/epic#Behavioral delta|epic.md#Behavioral delta]].` mechanically; for standalone / `task` / `checkpoint` tasks, insert `None (internal slice).` when `observable: no`, or propose the observable `Behavioral delta` patch via user confirmation (`questions.blocking` in cold mode).
+2. **`requirements.md`** exists and is substantially filled (`## Behavioral delta` and `## Task requirements` with testable `FR-N` acceptance criteria; no stub placeholders). If missing or a stub, **stop** and advise running **create-requirements**.
+3. If `design.md` is missing in the resolved task folder, initialize it from the `design` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
 
 ## Documentation map
 

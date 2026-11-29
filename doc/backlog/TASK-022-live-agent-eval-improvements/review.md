@@ -1,14 +1,14 @@
 ---
 id: TASK-022
 doc: review
-updated: 2026-07-22
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-022: live agent eval improvements — Review
 
-← [[backlog/TASK-022-live-agent-eval-improvements/task|Back to task]] | [[backlog/TASK-022-live-agent-eval-improvements/plan|Plan]]
+← [[backlog/TASK-022-live-agent-eval-improvements/task|Back to task]] | [[backlog/TASK-022-live-agent-eval-improvements/design|Design]] | [[backlog/TASK-022-live-agent-eval-improvements/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

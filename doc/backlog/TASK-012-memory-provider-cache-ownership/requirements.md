@@ -1,12 +1,12 @@
 ---
 id: TASK-012
 doc: requirements
-updated: 2026-06-18
+updated: 2026-11-29
 ---
 
 # TASK-012: memory provider cache ownership — Requirements
 
-← [[task|Back to task]]
+← [[backlog/TASK-012-memory-provider-cache-ownership/task|Back to task]]
 
 ## Context
 
@@ -43,6 +43,10 @@ All three are thin dict ops; Provider → Core for `str(chat_id)` is wire-conven
 
 `save_conversation` sounds like persistence; `save_conversation_stash` is the Redis checkpoint. Easy to misread during compression / ADR reviews.
 
+## Behavioral delta
+
+None (internal slice).
+
 ## Problem statement
 
 | Issue | Detail |
@@ -55,7 +59,7 @@ All three are thin dict ops; Provider → Core for `str(chat_id)` is wire-conven
 
 ## Solution alternatives
 
-Choose **one** (or hybrid) at design time; document rejected options in [[design]].
+Choose **one** (or hybrid) at design time; document rejected options in [[backlog/TASK-012-memory-provider-cache-ownership/design|design]].
 
 ### Alternative A: Register inside Provider mutate methods
 
@@ -125,20 +129,20 @@ Replace `DeleteUserDataTool` → `forget_conversation` with `MemoryProvider.drop
 | **D + E + F** | Thorough: full cache encapsulation |
 | **C only** | Doc pass / rename if no bandwidth |
 
-## Functional requirements
+## Task requirements
 
 ### FR-1: No redundant cache writes on the hot path
 
 Mutating an existing in-memory conversation does not require an external `save`/`register` from `Mind`.
 
 **Acceptance criteria:**
-- [ ] `Mind` has no post-`append_*` `save`/`register` (or documented exceptions in [[design]])
+- [ ] `Mind` has no post-`append_*` `save`/`register` (or documented exceptions in [[backlog/TASK-012-memory-provider-cache-ownership/design|design]])
 - [ ] New-chat path registers without caller ceremony
 - [ ] `commit_compression` does not no-op re-put unless design keeps it explicitly
 
 ### FR-2: Durability boundary unchanged
 
-`save_conversation_stash` unchanged per [[ADR-000-sensitive-data-persistence]].
+`save_conversation_stash` unchanged per [[design/decisions/ADR-000-sensitive-data-persistence|ADR-000]].
 
 **Acceptance criteria:**
 - [ ] No new stash writes from append/compression paths
@@ -149,7 +153,7 @@ Mutating an existing in-memory conversation does not require an external `save`/
 Design chooses visibility for `get` / `save` / `forget` and `conversation_key` placement.
 
 **Acceptance criteria:**
-- [ ] [[design]] records: public / private / removed per method
+- [ ] [[backlog/TASK-012-memory-provider-cache-ownership/design|design]] records: public / private / removed per method
 - [ ] `conversation_key` not called from Provider cache accessors on hot path **or** rationale documented if kept
 - [ ] `DeleteUserDataTool` updated if `forget_conversation` is hidden (Alternative F)
 

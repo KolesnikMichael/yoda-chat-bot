@@ -26,7 +26,7 @@ ls -d doc/backlog/TASK-{NNN}-*
 ## Prerequisites
 
 1. **`task.md`** exists and is filled (not a blank template stub). If `task.md` is missing or a stub, **stop** and ask the user to fill `task.md` (or run `explore-task` first).
-2. If `requirements.md` is missing in the resolved task folder — or is still an unfilled legacy stub (`Criterion 1` without `## Behavioral delta`) — initialize/refresh it from the `requirements` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
+2. If `requirements.md` is missing in the resolved task folder, initialize it from the `requirements` stub in [`doc/templates/new-task.md`](../../../doc/templates/new-task.md) before filling — do not stop to ask for the template.
 
 ## Documentation map
 

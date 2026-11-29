@@ -70,7 +70,7 @@ Follow [`doc/AGENTS.md`](../../../doc/AGENTS.md#behavioral-specs--archival-lifec
 
 - **Standalone task or vertical-slice epic member (`integration_boundary: task | checkpoint`):**
   1. Read `requirements.md#Behavioral delta`. If as-built behavior diverged from an approved `observable: yes` guarantee, confirm the reconciled delta with the user before merging.
-  2. If `None (internal slice).` (or legacy pre-spec task with zero external behavioral change) → skip `doc/specs/` edits.
+  2. If `None (internal slice).` → skip `doc/specs/` edits.
   3. Otherwise, apply every `### <Guarantee title>` block to its target `doc/specs/<capability>.md`:
      - **`ADDED`:** append `### <Guarantee title>` + normative `MUST`/`MUST NOT` prose + `#### Scenario:` blocks under `## Guarantees` (strip `- **Spec:**` and `- **Operation:**` lines; if `doc/specs/<capability>.md` is new, create it with frontmatter, `# <Title>`, `## Purpose`, and `## Guarantees`).
      - **`MODIFIED`:** replace the matching `### <Guarantee title>` section in `doc/specs/<capability>.md` with the updated block (strip delta metadata lines).

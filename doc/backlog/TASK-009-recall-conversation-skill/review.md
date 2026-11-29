@@ -1,14 +1,14 @@
 ---
 id: TASK-009
 doc: review
-updated: 2026-07-19
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-009: recall conversation skill — Review
 
-← [[task|Back to task]] | [[plan|Plan]]
+← [[backlog/TASK-009-recall-conversation-skill/task|Back to task]] | [[backlog/TASK-009-recall-conversation-skill/design|Design]] | [[backlog/TASK-009-recall-conversation-skill/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

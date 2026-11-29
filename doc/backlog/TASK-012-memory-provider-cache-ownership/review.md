@@ -1,14 +1,14 @@
 ---
 id: TASK-012
 doc: review
-updated: 2026-07-19
+updated: 2026-11-29
 verdict: 
 pytest: 
 ---
 
 # TASK-012: memory provider cache ownership — Review
 
-← [[task|Back to task]] | [[plan|Plan]]
+← [[backlog/TASK-012-memory-provider-cache-ownership/task|Back to task]] | [[backlog/TASK-012-memory-provider-cache-ownership/design|Design]] | [[backlog/TASK-012-memory-provider-cache-ownership/plan|Plan]]
 
 Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **close-task** (`pass` / `pass-with-follow-ups` / `waived`).
 

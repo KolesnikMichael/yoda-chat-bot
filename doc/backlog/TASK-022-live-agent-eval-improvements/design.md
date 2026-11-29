@@ -1,7 +1,8 @@
 ---
 id: TASK-022
 doc: design
-updated: 2026-07-22
+updated: 2026-11-29
+plan_needed: yes
 ---
 
 # TASK-022: live agent eval improvements — Design
@@ -10,43 +11,35 @@ updated: 2026-07-22
 
 ## Solution overview
 
-One paragraph: the chosen approach and why this one.
+One paragraph: the chosen approach and why (reference requirements instead of restating Context / Out of scope).
 
 ## Architecture
 
-```mermaid
-graph TD
-    A[Component A] --> B[Component B]
-```
+<!-- Include a mermaid diagram only when >=2 components interact in a non-obvious way; omit on small local edits. -->
 
 ## Key decisions
 
 ### Decision 1: Name
 
-**Context:** what problem we are solving.
+**Context:** what problem we are solving (FR-N).
 **Options:** Option A / Option B
-**Choice:** Option A, because...
+**Choice:** Option A, because... (ADR candidate: yes/no)
 
 ## Interfaces
 
-### API / Public contract
-
-Method signatures, tool schemas, or message contracts the implementer must follow.
-
-### Data model
-
-```
-Entity { id: str, field: str }
-```
+Concrete method signatures, DTO shapes, tool/skill contracts, or exact user-visible strings.
 
 ## System impact
 
-Table: file/class → IODA category → change → FR. This is the seed for the plan's «Files & artifacts».
+Canonical artifact inventory (used directly by `create-plan`, `implement-task`, and `review-task`).
+<!-- Include a doc/design/<subsystem>.md row if a cross-cutting protocol changes; doc/specs/* is synced at close-task from Behavioral delta. -->
 
-| Path / class | IODA | Change | FR |
-|--------------|------|--------|----|
-| <yoda/...> | Integration / Core / Provider / Portal / Data / API | create / edit / delete | FR-N |
+| Path / class | IODA | Op | Change | FR |
+|--------------|------|----|--------|----|
+| <yoda/...> | Integration / Core / Provider / Portal / Data / API | create / edit / delete / rename | summary of change | FR-N |
+
+Protocol docs (`doc/design/*`): none affected.
 
 ## Open questions
 
-- [ ] Question 1
+None.

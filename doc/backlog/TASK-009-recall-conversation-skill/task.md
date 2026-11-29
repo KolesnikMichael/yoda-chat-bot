@@ -6,7 +6,7 @@ status: todo
 priority: medium
 size: S
 created: 2026-06-09
-updated: 2026-06-17
+updated: 2026-11-29
 tags:
   - chat-context
 ---
@@ -17,14 +17,14 @@ tags:
 
 Add the agent skill `recall_conversation(query, k, optional filters)` — embed the query → Chroma search in the per-chat collection → return the top-K evicted summaries to the agent as a system message / `task_result`. Yoda does not call recall on every turn; only on an explicit agent task. Retrieved text is **not** promoted into the inline summary list.
 
+## Epic
+
+Part of [[backlog/EPIC-001-chat-context-management/epic|EPIC-001]] — read the epic (decomposition, Delivery profile) and its master design first for cross-task context.
+
 ## Master design
 
-- [[chat_context_management#Recall path]]
-- [[ADR-000-sensitive-data-persistence]] (recall returns derived summaries from Chroma only)
-
-## Program
-
-Part of the Chat Context Management chain — see the program map in [[EPIC-001-chat-context-management/epic|EPIC-001]].
+- [[backlog/EPIC-001-chat-context-management/chat_context_management#Recall path|chat_context_management#Recall path]]
+- [[design/decisions/ADR-000-sensitive-data-persistence|ADR-000]] (recall returns derived summaries from Chroma only)
 
 ## Scope boundary
 
@@ -41,16 +41,16 @@ Part of the Chat Context Management chain — see the program map in [[EPIC-001-
 
 ## Related documents
 
-- [[requirements]] — requirements and acceptance criteria
-- [[design]] — architectural solution
-- [[plan]] — implementation plan
-- [[review]] — plan-compliance gate (verdict + findings)
-- [[chat_context_management]] — master design
-- [[EPIC-001-chat-context-management/epic|EPIC-001]] — program map and position in the chain
+- [[backlog/TASK-009-recall-conversation-skill/requirements|requirements]] — requirements and acceptance criteria
+- [[backlog/TASK-009-recall-conversation-skill/design|design]] — architectural solution
+- [[backlog/TASK-009-recall-conversation-skill/plan|plan]] — implementation plan
+- [[backlog/TASK-009-recall-conversation-skill/review|review]] — plan-compliance gate (verdict + findings)
+- [[backlog/EPIC-001-chat-context-management/chat_context_management|chat_context_management]] — master design
+- [[backlog/EPIC-001-chat-context-management/epic|EPIC-001]] — epic decomposition and master design
 
 ## Dependencies
 
-- Depends on: [[TASK-008-summary-store-and-outbox-flush/task|TASK-008]]
+- Depends on: [[backlog/TASK-008-summary-store-and-outbox-flush/task|TASK-008]]
 - Blocks: —
 
 ## Notes
