@@ -23,7 +23,8 @@
 - Scheduling jobs: add timezone/DST transition tests; scheduling already uses
   IANA `ZoneInfo` + timezone-aware `CronTrigger`, so verify behavior rather than
   adding offset-based DST logic
-- Admin notifications
+- Critical HTTP admin notifications:
+  [[backlog/archive/TASK-024-admin-notify-critical-errors/task|TASK-024]] (archive; not SoT).
 - Record skill usages in Chat.history:
   - create_picture: iterations
   - manage_jobs: task
