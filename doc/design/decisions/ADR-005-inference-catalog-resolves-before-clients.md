@@ -77,5 +77,5 @@ imports those façades.
 
 ## Related documents
 
-- [[backlog/TASK-023-ai-inference-profiles/task|TASK-023]]
+- [[backlog/archive/TASK-023-ai-inference-profiles/task|TASK-023]]
 - [[design/decisions/ADR-002-agent-orchestration-is-an-integration|ADR-002]]
