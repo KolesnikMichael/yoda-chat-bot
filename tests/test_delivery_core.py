@@ -241,3 +241,82 @@ class TestDeliveryCoreInstruction:
             "pydantic",
         ):
             assert marker.lower() not in instruction.lower()
+
+    def test_archived_summaries_timeline_instruction_hides_internal_names(self) -> None:
+        from yoda.mind.agent.core.delivery_core import DeliveryCore
+
+        outcome = ExecutionOutcome(
+            operation=UserOperation.RECALL_HISTORY,
+            status=OutcomeStatus.SUCCESS,
+            summary=(
+                "[Archived summary · 2024-03-01 — 2024-03-02]\n"
+                "Garden notes."
+            ),
+            result_kind=ResultKind.ARCHIVED_SUMMARIES,
+        )
+        payload = DeliveryCore.build_payload(outcome)
+        assert payload.allowed_claims == (
+            AllowedClaim.ARCHIVED_HISTORY_RECALLED,
+            AllowedClaim.COMBINE_WITH_CHAT_CONTEXT,
+        )
+        assert ProhibitedClaim.UNCREATED_JOB in payload.prohibited_claims
+        assert "timeline_position=before_inline_summaries" in payload.facts
+        instruction = DeliveryCore.build_instruction(
+            payload,
+            current_time_utc="2026-07-21 12:00 UTC",
+        )
+        assert "predating all inline [Summary · ...] blocks" in instruction
+        assert "Combine facts from source_text" in instruction
+        assert "Rephrase source_text only within those bounds." not in instruction
+        lowered = instruction.lower()
+        for marker in (
+            "recall_conversation",
+            "chromadb",
+            "chroma",
+            "redis",
+            "vectorprovider",
+            "summarystore",
+        ):
+            assert marker not in lowered
+
+    def test_no_archived_matches_instruction_uses_current_chat_context(self) -> None:
+        from yoda.mind.agent.core.delivery_core import DeliveryCore
+
+        outcome = ExecutionOutcome(
+            operation=UserOperation.RECALL_HISTORY,
+            status=OutcomeStatus.SUCCESS,
+            summary="No older archived conversation summaries matched in this chat.",
+            result_kind=ResultKind.NO_ARCHIVED_MATCHES,
+        )
+        payload = DeliveryCore.build_payload(outcome)
+        assert payload.allowed_claims == (
+            AllowedClaim.NO_ARCHIVED_MATCHES,
+            AllowedClaim.ANSWER_FROM_CHAT_CONTEXT,
+        )
+        instruction = DeliveryCore.build_instruction(
+            payload,
+            current_time_utc="2026-07-21 12:00 UTC",
+        )
+        assert "no_archived_matches" in instruction
+        assert "answer strictly from inline [Summary · ...] blocks" in instruction
+        assert "you do not recall" in instruction
+        assert "recall_conversation" not in instruction.lower()
+        assert "chromadb" not in instruction.lower()
+
+    def test_non_recall_instruction_wording_stays_verbatim(self) -> None:
+        from yoda.mind.agent.core.delivery_core import DeliveryCore
+
+        outcome = ExecutionOutcome(
+            operation=UserOperation.RETRIEVE_INFORMATION,
+            status=OutcomeStatus.SUCCESS,
+            summary="Sunny.",
+            result_kind=ResultKind.INFORMATION,
+        )
+        payload = DeliveryCore.build_payload(outcome)
+        instruction = DeliveryCore.build_instruction(
+            payload,
+            current_time_utc="2026-07-21 12:00 UTC",
+        )
+        assert "Rephrase source_text only within those bounds." in instruction
+        assert "Archived summary" not in instruction
+        assert payload.allowed_claims == (AllowedClaim.OPERATION_COMPLETED,)

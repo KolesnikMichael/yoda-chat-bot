@@ -1,7 +1,11 @@
+from pathlib import Path
+
 import pytest
 
 from yoda.mind.affect import AffectProvider
 from yoda.mind.mind import Mind
+from yoda.mind.memory.data.conversation import Conversation
+from yoda.mind.memory.data.message import Message
 from yoda.mind.memory.data.pending_message import PendingMessage
 from yoda.mind.agent.core.delivery_core import DELIVERY_INSTRUCTION_PREFIX
 from yoda.mind.agent.core.outcome_core import OutcomeCore
@@ -402,3 +406,117 @@ async def test_notify_scheduled_failure_is_category_only():
     assert "try_later" in lines[0]
     assert "RuntimeError" not in lines[0]
     assert "exception" not in lines[0].lower()
+
+
+def _summary_message() -> Message:
+    from yoda.mind.memory.data.inline_summary_envelope import InlineSummaryEnvelope
+
+    envelope = InlineSummaryEnvelope(
+        summary_id="inline-1",
+        added_at="2026-03-01T00:00:00+00:00",
+        text="Inline garden note.",
+        content_from_ts="2026-02-01T00:00:00+00:00",
+        content_to_ts="2026-02-02T00:00:00+00:00",
+    )
+    return Message(role="system", kind="summary", text=envelope.to_message_text())
+
+
+def _recall_outcome(result_kind: ResultKind, summary: str):
+    from yoda.mind.agent.data.outcome_data import ExecutionOutcome
+
+    return ExecutionOutcome(
+        operation=UserOperation.RECALL_HISTORY,
+        status=OutcomeStatus.SUCCESS,
+        summary=summary,
+        result_kind=result_kind,
+    )
+
+
+@pytest.mark.asyncio
+async def test_chat_intent_does_not_call_recall_embed_or_search():
+    from tests.fakes import StubEmbeddingProvider, StubVectorProvider
+    from yoda.mind.agent.agent import Agent
+    from yoda.mind.agent.session_provider import AgentSessionProvider
+    from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
+
+    class _Storage:
+        async def hget(self, key, field):
+            return None
+
+        async def hset(self, key, field, value):
+            return 1
+
+        async def hdel(self, key, field):
+            return 0
+
+    embedding = StubEmbeddingProvider()
+    vector = StubVectorProvider()
+    agent = Agent(
+        language_provider=FakeLanguageProvider(),
+        tools=[RecallConversationTool(embedding, vector)],
+        skills_dir=(
+            Path(__file__).resolve().parents[1]
+            / "yoda" / "mind" / "agent" / "skills"
+        ),
+        session_provider=AgentSessionProvider(storage_api=_Storage()),
+    )
+    mind, _lang, _agent, memory, _sender = _build_mind(intent="chat")
+    mind.agent = agent
+    await mind.process_message_batch(1, [_make_pending("hello there", user_id=1)])
+    assert embedding.calls == []
+    assert vector.search_calls == []
+    assert memory.get_conversation(1) is not None
+
+
+@pytest.mark.asyncio
+async def test_recall_delivery_keeps_inline_summaries_and_states_timeline():
+    summary = _summary_message()
+    mind, _lang, _agent, memory, _sender = _build_mind(
+        intent="agent_task",
+        agent_result=AgentResult(outcome=_recall_outcome(
+            ResultKind.ARCHIVED_SUMMARIES,
+            "[Archived summary · 2024-03-01 — 2024-03-02]\nPlanted tomatoes.",
+        )),
+    )
+    memory.save_conversation(Conversation(
+        chat_id=1,
+        messages=[
+            Message(role="system", kind="prompt", text="Reply as Yoda"),
+            summary,
+        ],
+    ))
+    before = [
+        message.text
+        for message in memory.get_conversation(1).messages
+        if message.kind == "summary"
+    ]
+    await mind.process_message_batch(1, [_make_pending("what did we decide?", user_id=1)])
+    conversation = memory.get_conversation(1)
+    after = [message.text for message in conversation.messages if message.kind == "summary"]
+    assert after == before
+    task_results = [
+        message.text for message in conversation.messages if message.kind == "task_result"
+    ]
+    assert len(task_results) == 1
+    assert task_results[0].startswith(DELIVERY_INSTRUCTION_PREFIX)
+    assert "predating all inline [Summary · ...] blocks" in task_results[0]
+    assert "Planted tomatoes." in task_results[0]
+
+
+@pytest.mark.asyncio
+async def test_recall_no_archived_matches_delivery_uses_current_chat_context():
+    mind, _lang, _agent, memory, _sender = _build_mind(
+        intent="agent_task",
+        agent_result=AgentResult(outcome=_recall_outcome(
+            ResultKind.NO_ARCHIVED_MATCHES,
+            "No older archived conversation summaries matched in this chat.",
+        )),
+    )
+    await mind.process_message_batch(1, [_make_pending("what did we decide?", user_id=1)])
+    conversation = memory.get_conversation(1)
+    task_results = [
+        message.text for message in conversation.messages if message.kind == "task_result"
+    ]
+    assert len(task_results) == 1
+    assert "no_archived_matches" in task_results[0]
+    assert "answer strictly from inline [Summary · ...] blocks" in task_results[0]

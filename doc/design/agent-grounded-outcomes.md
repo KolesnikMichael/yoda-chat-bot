@@ -1,6 +1,6 @@
 ---
 title: "agent grounded outcomes"
-updated: 2026-07-22
+updated: 2026-11-30
 tags:
   - agent
   - outcomes
@@ -72,6 +72,12 @@ session → `ambiguous` failure, not a successful answer.
    facts.
 5. Non-terminal `finish` succeeds only with relevant evidence and no pending
    terminal failure; otherwise → `transient`.
+6. A successful archived-history search attaches code-verified summary items.
+   `finish` without at least one successful search is `transient`. When one or
+   more items were matched, the outcome summary is those items deduplicated by
+   summary identity (first occurrence wins) and ordered by content start time.
+   Unverified finish prose does not replace that summary. When every successful
+   search matched nothing, the outcome is an explicit no-match success.
 
 Failed tool outputs and exceptions are never treated as completion evidence.
 
@@ -118,6 +124,20 @@ execution succeeded.
 
 Renderer may preserve or rephrase in recent user language / Yoda voice; must not
 add facts, change certainty, disclose internals, or imply unproven side effects.
+
+When archived summaries were matched, `source_text` carries older
+`[Archived summary · YYYY-MM-DD — YYYY-MM-DD]` blocks ordered chronologically
+and predating every inline `[Summary · ...]` block and recent message.
+Delivery authorizes combining those blocks with inline summaries and visible
+chat messages along their date ranges, and still forbids invented facts,
+changed certainty, unproven side effects, uncreated jobs, and internal names.
+The instruction records `timeline_position=before_inline_summaries`.
+
+When a successful search matched nothing (`no_archived_matches`), delivery tells
+the renderer to ignore `source_text` as historical content and answer strictly
+from inline `[Summary · ...]` blocks and visible messages already in the
+conversation, or to say naturally that the topic is not recalled when it is
+absent there too.
 
 ## Protocol 4 sessions
 

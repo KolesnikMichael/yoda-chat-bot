@@ -2292,3 +2292,89 @@ async def test_search_web_resume_valid_iana_schedules_and_reuses() -> None:
     assert second.outcome.status is OutcomeStatus.SUCCESS
     assert scheduler.cron_scheduled
     assert scheduler.cron_scheduled[0]["timezone"] == "Europe/Berlin"
+
+
+def _garden_record():
+    from yoda.mind.memory.data.chroma_summary_record import ChromaSummaryRecord
+
+    return ChromaSummaryRecord(
+        summary_id="garden-1",
+        document="Planted tomatoes.",
+        embedding=[0.0, 0.0, 0.0],
+        compressed_at=1.0,
+        content_from_ts="2024-03-01T00:00:00+00:00",
+        content_to_ts="2024-03-02T00:00:00+00:00",
+        skills=[],
+        topics=["weather"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_recall_conversation_relaxes_filters_and_uses_verified_blocks():
+    from tests.fakes import StubEmbeddingProvider, StubVectorProvider
+    from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
+
+    embedding = StubEmbeddingProvider(dimension=3)
+    vector = StubVectorProvider()
+    await vector.persist_summaries(9, [_garden_record()])
+    agent = Agent(
+        language_provider=FakeLanguageProvider([
+            _select("recall_conversation", "Recall the garden decision."),
+            _call_tools(ToolCallRequest(
+                tool_name="recall_conversation",
+                arguments={"query": "garden", "topics": ["missing-topic"]},
+            )),
+            _call_tools(ToolCallRequest(
+                tool_name="recall_conversation",
+                arguments={"query": "garden"},
+            )),
+            _finish("I think we planted beans."),
+        ]),
+        tools=[RecallConversationTool(embedding, vector)],
+        skills_dir=PRODUCTION_SKILLS_DIR,
+        session_provider=AgentSessionProvider(storage_api=FakeStorageApi()),
+    )
+    result = await agent.run(
+        task="What did we decide about the garden?",
+        profile=UserProfile(),
+        chat_id=9,
+    )
+    assert result.outcome is not None
+    assert result.outcome.status is OutcomeStatus.SUCCESS
+    assert result.outcome.result_kind is ResultKind.ARCHIVED_SUMMARIES
+    assert "Planted tomatoes." in result.outcome.summary
+    assert "beans" not in result.outcome.summary
+    assert [call[3] for call in vector.search_calls] == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_recall_conversation_provider_error_finishes_transient():
+    from tests.fakes import StubEmbeddingProvider, StubVectorProvider
+    from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
+
+    vector = StubVectorProvider(search_error=RuntimeError("search down"))
+    agent = Agent(
+        language_provider=FakeLanguageProvider([
+            _select("recall_conversation", "Recall the garden decision."),
+            _call_tools(ToolCallRequest(
+                tool_name="recall_conversation",
+                arguments={"query": "garden"},
+            )),
+            _finish("I remember it."),
+        ]),
+        tools=[
+            RecallConversationTool(StubEmbeddingProvider(dimension=3), vector),
+        ],
+        skills_dir=PRODUCTION_SKILLS_DIR,
+        session_provider=AgentSessionProvider(storage_api=FakeStorageApi()),
+    )
+    result = await agent.run(
+        task="What did we decide about the garden?",
+        profile=UserProfile(),
+        chat_id=9,
+    )
+    assert result.outcome is not None
+    assert result.outcome.status is OutcomeStatus.FAILURE
+    assert result.outcome.failure_category is SafeFailureCategory.TRANSIENT
+    assert "search down" not in result.outcome.summary
+    assert "recall_conversation" not in result.outcome.summary

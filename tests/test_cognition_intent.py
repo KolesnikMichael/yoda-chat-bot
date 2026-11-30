@@ -5,6 +5,16 @@ from yoda.mind.memory.data.message import Message
 from yoda.mind.memory.memory import VISIBLE_KINDS
 
 
+def test_recall_intent_cue_keeps_ordinary_chat_on_chat():
+    prompt = cognition_module.INTENT_CLASSIFICATION_PROMPT
+    assert '{"intent": "agent_task"}' in prompt
+    assert '{"intent": "chat"}' in prompt
+    assert "recall, remember, or revisit earlier discussions" in prompt
+    assert "not already visible in \"Recent conversation\"" in prompt
+    assert "immediate follow-ups to the visible exchange" in prompt
+    assert "conversation, questions, greetings, opinions" in prompt
+
+
 def test_build_intent_messages_structure():
     messages = CognitionCore.build_intent_messages("remind me to call mom")
 

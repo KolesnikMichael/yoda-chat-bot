@@ -20,6 +20,7 @@ class UserOperation(StrEnum):
     MANAGE_SCHEDULED_JOBS = "manage_scheduled_jobs"
     MANAGE_USER_DATA = "manage_user_data"
     DELIVER_STORED_MESSAGE = "deliver_stored_message"
+    RECALL_HISTORY = "recall_history"
 
 
 class ResultKind(StrEnum):
@@ -29,6 +30,8 @@ class ResultKind(StrEnum):
     JOB_STATE = "job_state"
     USER_DATA = "user_data"
     STORED_MESSAGE_DELIVERED = "stored_message_delivered"
+    ARCHIVED_SUMMARIES = "archived_summaries"
+    NO_ARCHIVED_MATCHES = "no_archived_matches"
 
 
 class JobKind(StrEnum):
@@ -55,6 +58,10 @@ class AllowedClaim(StrEnum):
     PICTURE_SENT = "picture_sent"
     STORED_TEXT_DELIVERED = "stored_text_delivered"
     SAFE_LIMITATION = "safe_limitation"
+    ARCHIVED_HISTORY_RECALLED = "archived_history_recalled"
+    COMBINE_WITH_CHAT_CONTEXT = "combine_with_chat_context"
+    NO_ARCHIVED_MATCHES = "no_archived_matches"
+    ANSWER_FROM_CHAT_CONTEXT = "answer_from_chat_context"
 
 
 class ProhibitedClaim(StrEnum):
@@ -92,6 +99,25 @@ class TerminalResultFacts:
 
 
 @dataclass(frozen=True)
+class RecalledSummaryItem:
+    summary_id: str
+    content_from_ts: str
+    content_to_ts: str
+    rendered_block: str
+
+
+@dataclass(frozen=True)
+class RecallResultFacts:
+    matches: tuple[RecalledSummaryItem, ...] = ()
+
+
+_RECALL_RESULT_KINDS = frozenset({
+    ResultKind.ARCHIVED_SUMMARIES,
+    ResultKind.NO_ARCHIVED_MATCHES,
+})
+
+
+@dataclass(frozen=True)
 class OutcomeEvidence:
     operation: UserOperation
     result_kind: ResultKind
@@ -100,8 +126,17 @@ class OutcomeEvidence:
     job_kind: JobKind | None = None
     scheduled_operation: UserOperation | None = None
     schedule: str | None = None
+    recalled_summaries: tuple[RecalledSummaryItem, ...] | None = None
 
     def __post_init__(self) -> None:
+        if self.recalled_summaries is not None and (
+            self.operation is not UserOperation.RECALL_HISTORY
+            or self.result_kind not in _RECALL_RESULT_KINDS
+        ):
+            raise ValueError(
+                "recalled_summaries are only valid for recall_history "
+                "archived_summaries or no_archived_matches evidence"
+            )
         if self.result_kind is ResultKind.SCHEDULED_JOB:
             if self.job_kind is None:
                 raise ValueError("scheduled_job evidence requires job_kind")

@@ -4,6 +4,7 @@ from pathlib import Path
 import chromadb
 
 from yoda.mind.memory.data.chroma_summary_record import ChromaSummaryRecord
+from yoda.mind.memory.data.summary_search_hit import SummarySearchHit
 from yoda.mind.memory.data.summary_store_settings import SummaryStoreSettings
 
 
@@ -97,6 +98,51 @@ class VectorProvider:
             return
         collection = self._get_collection(chat_id)
         collection.delete(ids=ids)
+
+    async def search(
+        self,
+        chat_id: int,
+        query_embedding: list[float],
+        k: int = 5,
+        *,
+        fetch_all: bool = False,
+    ) -> list[SummarySearchHit]:
+        if k <= 0 or not self._collection_exists(chat_id):
+            return []
+        collection = self._get_collection(chat_id)
+        count = collection.count()
+        if count == 0:
+            return []
+        n_results = count if fetch_all else min(k, count)
+        result = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=n_results,
+            include=["documents", "metadatas"],
+        )
+        ids = (result.get("ids") or [[]])[0] or []
+        documents = (result.get("documents") or [[]])[0] or []
+        metadatas = (result.get("metadatas") or [[]])[0] or []
+        hits: list[SummarySearchHit] = []
+        for summary_id, document, metadata in zip(ids, documents, metadatas, strict=True):
+            meta = metadata or {}
+            hits.append(
+                SummarySearchHit(
+                    summary_id=summary_id,
+                    document=self.decrypt(document or ""),
+                    compressed_at=float(meta.get("compressed_at") or 0.0),
+                    content_from_ts=str(meta.get("content_from_ts") or ""),
+                    content_to_ts=str(meta.get("content_to_ts") or ""),
+                    skills=self._unflatten_csv(meta.get("skills")),
+                    topics=self._unflatten_csv(meta.get("topics")),
+                )
+            )
+        return hits
+
+    @staticmethod
+    def _unflatten_csv(value: object) -> list[str]:
+        if not isinstance(value, str) or not value:
+            return []
+        return [part for part in value.split(",") if part]
 
     def list_chat_ids(self) -> list[int]:
         prefix = self._settings.collection_prefix

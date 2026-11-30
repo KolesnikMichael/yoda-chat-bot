@@ -194,26 +194,88 @@ class StubEmbeddingProvider:
 
 
 class StubVectorProvider:
-    def __init__(self) -> None:
+    def __init__(self, *, search_error: Exception | None = None) -> None:
         from yoda.mind.memory.vector import StoredSummaryRecord
 
         self._StoredSummaryRecord = StoredSummaryRecord
         self.records: dict[int, dict[str, object]] = {}
         self.persist_calls: list[tuple[int, int]] = []
+        self.search_calls: list[tuple[int, list[float], int, bool]] = []
+        self.search_error = search_error
 
     async def persist_summaries(self, chat_id: int, records: list) -> None:
         self.persist_calls.append((chat_id, len(records)))
         bucket = self.records.setdefault(chat_id, {})
         for record in records:
-            bucket[record.summary_id] = self._StoredSummaryRecord(
-                summary_id=record.summary_id,
-                document=record.document,
-                embedding=list(record.embedding),
-            )
+            bucket[record.summary_id] = record
 
     async def list_stored_records(self, chat_id: int) -> list:
         bucket = self.records.get(chat_id, {})
-        return list(bucket.values())
+        stored = []
+        for record in bucket.values():
+            if isinstance(record, self._StoredSummaryRecord):
+                stored.append(record)
+                continue
+            stored.append(
+                self._StoredSummaryRecord(
+                    summary_id=record.summary_id,
+                    document=record.document,
+                    embedding=list(record.embedding),
+                )
+            )
+        return stored
+
+    async def search(
+        self,
+        chat_id: int,
+        query_embedding: list[float],
+        k: int = 5,
+        *,
+        fetch_all: bool = False,
+    ) -> list:
+        from yoda.mind.memory.data.summary_search_hit import SummarySearchHit
+
+        self.search_calls.append((chat_id, list(query_embedding), k, fetch_all))
+        if self.search_error is not None:
+            raise self.search_error
+        if k <= 0 or chat_id not in self.records:
+            return []
+        ranked: list[tuple[float, str, object]] = []
+        for record in self.records[chat_id].values():
+            embedding = list(getattr(record, "embedding", []) or [])
+            ranked.append((
+                self._l2_distance(query_embedding, embedding),
+                record.summary_id,
+                record,
+            ))
+        ranked.sort(key=lambda item: (item[0], item[1]))
+        chosen = ranked if fetch_all else ranked[:k]
+        hits: list[SummarySearchHit] = []
+        for _distance, _summary_id, record in chosen:
+            skills = list(getattr(record, "skills", []) or [])
+            topics = list(getattr(record, "topics", []) or [])
+            hits.append(
+                SummarySearchHit(
+                    summary_id=record.summary_id,
+                    document=record.document,
+                    compressed_at=float(getattr(record, "compressed_at", 0.0) or 0.0),
+                    content_from_ts=str(getattr(record, "content_from_ts", "") or ""),
+                    content_to_ts=str(getattr(record, "content_to_ts", "") or ""),
+                    skills=skills,
+                    topics=topics,
+                )
+            )
+        return hits
+
+    @staticmethod
+    def _l2_distance(query: list[float], embedding: list[float]) -> float:
+        width = max(len(query), len(embedding))
+        total = 0.0
+        for index in range(width):
+            left = query[index] if index < len(query) else 0.0
+            right = embedding[index] if index < len(embedding) else 0.0
+            total += (left - right) ** 2
+        return total
 
     async def delete_summary_ids(self, chat_id: int, ids: list[str]) -> None:
         bucket = self.records.get(chat_id)

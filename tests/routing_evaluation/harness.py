@@ -20,6 +20,7 @@ from yoda.mind.agent.tools.image_to_text_tool import ImageToTextTool
 from yoda.mind.agent.tools.list_jobs_tool import ListJobsTool
 from yoda.mind.agent.tools.schedule_message_tool import ScheduleMessageTool
 from yoda.mind.agent.tools.schedule_task_tool import ScheduleTaskTool
+from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
 from yoda.mind.agent.tools.send_picture_tool import SendPictureTool
 from yoda.mind.agent.tools.text_to_image_tool import TextToImageTool
 from yoda.mind.agent.tools.tool_port import Tool
@@ -252,9 +253,23 @@ class RoutingEvaluation:
         provider: RecordedToolProvider,
         storage: InMemoryStorageApi,
     ) -> list[Tool]:
+        class _NoOpEmbeddingProvider:
+            async def embed(self, text: str) -> list[float]:
+                return []
+
         class _NoOpVectorProvider:
             async def delete_collection(self, chat_id: int) -> bool:
                 return False
+
+            async def search(
+                self,
+                chat_id: int,
+                query_embedding: list[float],
+                k: int = 5,
+                *,
+                fetch_all: bool = False,
+            ) -> list:
+                return []
 
         noop_memory = _NoOpMemoryWriter()
         noop_scheduler = _NoOpScheduler()
@@ -285,6 +300,10 @@ class RoutingEvaluation:
             TextToImageTool(cloudflare_api=noop_image),
             ImageToTextTool(vision_provider=FakeVisionProvider()),
             SendPictureTool(send_photo=noop_send),
+            RecallConversationTool(
+                embedding_provider=_NoOpEmbeddingProvider(),
+                vector_provider=_NoOpVectorProvider(),
+            ),
         ]
         return [
             _RecordedTool(

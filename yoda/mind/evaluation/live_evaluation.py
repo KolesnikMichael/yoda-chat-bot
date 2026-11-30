@@ -23,6 +23,7 @@ from yoda.mind.agent.tools.image_to_text_tool import ImageToTextTool
 from yoda.mind.agent.tools.list_jobs_tool import ListJobsTool
 from yoda.mind.agent.tools.schedule_message_tool import ScheduleMessageTool
 from yoda.mind.agent.tools.schedule_task_tool import ScheduleTaskTool
+from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
 from yoda.mind.agent.tools.send_picture_tool import SendPictureTool
 from yoda.mind.agent.tools.text_to_image_tool import TextToImageTool
 from yoda.mind.agent.tools.tool_port import Tool
@@ -50,6 +51,7 @@ from yoda.mind.evaluation.live_fakes import (
     InMemoryStorageApi,
     RecordedToolProvider,
     chroma_stub,
+    embeddings_stub,
     media_stub,
     redis_stub,
     scheduler_stub,
@@ -359,6 +361,10 @@ class LiveRoutingEvaluation:
             TextToImageTool(cloudflare_api=forbidden_image),
             ImageToTextTool(vision_provider=media_stub()),
             SendPictureTool(send_photo=forbidden_send),
+            RecallConversationTool(
+                embedding_provider=embeddings_stub(),
+                vector_provider=chroma_stub(),
+            ),
         ]
         return [
             _RecordedTool(

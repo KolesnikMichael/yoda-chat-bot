@@ -48,6 +48,7 @@ from yoda.mind.agent.tools.web_search_tool import WebSearchTool
 from yoda.mind.agent.tools.image_to_text_tool import ImageToTextTool
 from yoda.mind.agent.tools.text_to_image_tool import TextToImageTool
 from yoda.mind.agent.tools.send_picture_tool import SendPictureTool
+from yoda.mind.agent.tools.recall_conversation_tool import RecallConversationTool
 from yoda.mind.agent.skills.catalog import SkillCatalog
 from yoda.mind.data.maintenance_settings import MaintenanceSettings
 from yoda.mind.maintenance import Maintenance
@@ -244,6 +245,10 @@ def main() -> None:
         TextToImageTool(cloudflare_api=cloudflare_api),
         ImageToTextTool(vision_provider=vision_provider),
         SendPictureTool(send_photo=send_picture_to_chat),
+        RecallConversationTool(
+            embedding_provider=embedding_provider,
+            vector_provider=vector_provider,
+        ),
     ]
     session_provider = AgentSessionProvider(storage_api=storage_api)
     public_skill_descriptions = [

@@ -322,4 +322,37 @@ async def test_save_and_load_roundtrip_outcome_evidence():
     assert len(loaded.outcome_evidence) == 1
     loaded_item = loaded.outcome_evidence[0]
     assert loaded_item == evidence[0]
+    assert loaded_item.recalled_summaries is None
     assert loaded.terminal_failure_pending is True
+
+
+@pytest.mark.asyncio
+async def test_save_and_load_roundtrip_recalled_summaries():
+    from yoda.mind.agent.data.outcome_data import (
+        OutcomeEvidence,
+        RecalledSummaryItem,
+        ResultKind,
+        UserOperation,
+    )
+
+    storage = FakeStorageApi()
+    provider = AgentSessionProvider(storage_api=storage)
+    item = RecalledSummaryItem(
+        summary_id="sum-1",
+        content_from_ts="2024-03-01T00:00:00+00:00",
+        content_to_ts="2024-03-02T00:00:00+00:00",
+        rendered_block="[Archived summary · 2024-03-01 — 2024-03-02]\nGarden.",
+    )
+    evidence = OutcomeEvidence(
+        operation=UserOperation.RECALL_HISTORY,
+        result_kind=ResultKind.ARCHIVED_SUMMARIES,
+        terminal=False,
+        recalled_summaries=(item,),
+    )
+    context = _make_context()
+    context.outcome_evidence = [evidence]
+    await provider.save(context)
+    loaded = await provider.load(42)
+    assert loaded is not None
+    assert loaded.outcome_evidence[0] == evidence
+    assert loaded.outcome_evidence[0].recalled_summaries == (item,)

@@ -352,8 +352,31 @@ def test_production_public_summaries_excludes_manage_user_data():
     public = SkillCatalog.public_summaries(catalog)
     public_names = {s.name for s in public}
     assert "manage_user_data" not in public_names
+    assert "recall_conversation" in names
+    assert "recall_conversation" not in public_names
     assert "schedule_message" in public_names
     assert "search_web" in public_names
+
+
+def test_recall_conversation_skill_is_private_and_relaxes_filters():
+    spec = SkillCatalog.load_skill(PRODUCTION_SKILLS_DIR, "recall_conversation")
+    summary = next(
+        item
+        for item in SkillCatalog.load_catalog(PRODUCTION_SKILLS_DIR)
+        if item.name == "recall_conversation"
+    )
+    assert summary.public is False
+    assert spec.tools == ["recall_conversation"]
+    assert spec.max_iterations == 4
+    assert "search_web" in "\n".join(summary.do_not_use_when + summary.selection_examples)
+    assert "manage_user_data" in "\n".join(summary.selection_examples)
+    assert "manage_jobs" in "\n".join(summary.selection_examples)
+    assert "schedule_message" in "\n".join(summary.selection_examples)
+    assert 'mode="fail"' in spec.instructions
+    assert 'failure_reason="unsupported"' in spec.instructions
+    assert "soft filters" in spec.instructions
+    assert '"mode":"finish"' in spec.instructions
+    assert '"mode":"call_tools"' in spec.instructions
 
 
 def test_manage_user_data_delete_warning():

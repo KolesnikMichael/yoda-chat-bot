@@ -2,11 +2,11 @@
 id: EPIC-001
 doc: epic
 title: "chat context management"
-status: in-progress
+status: done
 priority: high
 branch: feat/EPIC-001-chat-context-management
 created: 2026-06-09
-updated: 2026-11-29
+updated: 2026-11-30
 tags:
   - chat-context
 ---
@@ -64,7 +64,7 @@ schema → ingest behaviour → pure Core algorithms → Maintenance shell → s
 | [[TASK-006-compression-apply-and-size-trigger/task\|TASK-006]] | compression apply and size trigger | L | full apply pipeline + size-trigger |
 | [[TASK-007-timeout-trigger-wiring/task\|TASK-007]] | timeout trigger wiring | S | timeout-trigger wired to the existing apply |
 | [[TASK-008-summary-store-and-outbox-flush/task\|TASK-008]] | summary store and outbox flush | M | Chroma, embeddings, `flush_summary_outbox` |
-| [[TASK-009-recall-conversation-skill/task\|TASK-009]] | recall conversation skill | S | agent skill `recall_conversation` |
+| [[TASK-009-recall-conversation-skill/task\|TASK-009]] | recall conversation skill | M | agent skill `recall_conversation` + timeline-aware delivery |
 | [[TASK-011-inline-summary-excess-rebalance/task\|TASK-011]] | inline summary excess rebalance | S | excess → `max` when inline summary count exceeds cap (follow-up from TASK-006) |
 | [[backlog/archive/TASK-013-chroma-drop-on-delete-user-data/task\|TASK-013]] | chroma drop on delete user data | S | drop `chat_{user_id}` Chroma collection from `delete_user_data` (follow-up from TASK-008) |
 
@@ -98,7 +98,7 @@ graph TD
 
 ## Behavioral delta
 
-<!-- Owned by EPIC-001 (integration_boundary: epic). Blocks already landed on main (TASK-000..008, TASK-013) are marked synced: yes; pending tasks (TASK-009, TASK-011) are marked synced: no for close-task to merge on completion. -->
+<!-- Owned by EPIC-001 (integration_boundary: epic). Every Behavioral delta block is synced into doc/specs/ as of 2026-11-30. -->
 
 ### Planned restart conversation checkpoint and schema upgrade
 - **Spec:** `doc/specs/conversation-memory.md`
@@ -234,13 +234,13 @@ If deleting the private-chat summary collection fails due to a storage error, th
 - **WHEN** the user declines
 - **THEN** all profiles, scheduled jobs, private-chat history, and summary collections remain untouched
 
-<!-- Note: steady-state 1-for-1 inline summary FIFO eviction from TASK-006 is already synced into doc/specs/conversation-memory.md; the pending MODIFIED block below upgrades that same guarantee once TASK-011 finishes. -->
+<!-- Note: MODIFIED inline-cap block synced into doc/specs/conversation-memory.md on 2026-11-30 (TASK-011 done). -->
 
 ### Inline summary cap and FIFO eviction
 - **Spec:** `doc/specs/conversation-memory.md`
 - **Operation:** `MODIFIED`
 - **realized_by:** TASK-011
-- **synced:** no
+- **synced:** yes
 
 The system MUST bound inline summaries in a conversation via `mind.memory.chat_compression.max_summary_count`. When a successful compression run at `max_summary_count` inserts one new inline summary, the system MUST atomically evict the oldest inline summary in FIFO order into the conversation's pending vectorization outbox. When a conversation already holds more than `max_summary_count` inline summaries (for example, after an operator lowers `max_summary_count`), the system MUST converge the inline summary count back down to at most `max_summary_count` within a bounded number of maintenance cycles, queuing every evicted summary in the pending vectorization outbox and recording each eviction in chat audit history. Aborted compression runs MUST NOT evict inline summaries.
 
@@ -258,9 +258,9 @@ The system MUST bound inline summaries in a conversation via `mind.memory.chat_c
 - **Spec:** `doc/specs/conversation-memory.md`
 - **Operation:** `ADDED`
 - **realized_by:** TASK-009
-- **synced:** no
+- **synced:** yes
 
-Ordinary conversational turns MUST reply from inline summaries and the recent live message tail without querying externalized summaries on every turn. When a user explicitly asks to recall or revisit earlier discussions no longer present in the inline conversation window, the system MUST search only the current chat's externalized summary collection (`<collection_prefix><chat_id>`, supporting optional time-range, topic, and capability filters) and ground its reply in the retrieved summary narratives. Retrieved summaries MUST serve as context for the active turn and subsequent recent dialogue without being reinserted into the chronological inline summary list, and MUST NEVER access another chat's summary collection.
+Ordinary conversational turns MUST reply from inline summaries and the recent live message tail without querying externalized summaries on every turn. When a user explicitly asks to recall or revisit earlier discussions not covered by the immediate recent exchange, the system MUST search only the current chat's externalized summary collection (`<collection_prefix><chat_id>`, supporting optional conversation time-range, topic, and capability filters). When matching externalized summaries are found, the system MUST situate them chronologically before any inline summaries using their conversation date ranges and ground its reply in those recalled summary narratives together with the current chat's inline summaries and recent dialogue. When no matching externalized summaries exist for the current chat, the system MUST answer strictly from the inline summaries and recent dialogue already present in the current chat (or state naturally that it does not recall if the information is absent there as well). Retrieved summaries MUST serve as context for the active turn and subsequent recent dialogue without being reinserted into the chronological inline summary list, and MUST NEVER access another chat's summary collection.
 
 #### Scenario: Everyday conversation does not query externalized summaries
 - **WHEN** a user sends a normal conversational message that does not ask to recall older forgotten discussions
@@ -269,7 +269,12 @@ Ordinary conversational turns MUST reply from inline summaries and the recent li
 #### Scenario: Explicit recall retrieves evicted summaries from the same chat only
 - **GIVEN** older summaries from a chat have been evicted from inline context and flushed to that chat's summary collection, while another chat also holds flushed summaries
 - **WHEN** a user in the first chat asks what was decided in that earlier conversation
-- **THEN** the bot retrieves matching evicted summaries strictly from the first chat's collection, answers using the recalled details, and leaves the inline summary list order and count unchanged
+- **THEN** the bot retrieves matching evicted summaries strictly from the first chat's collection, situates them chronologically before any inline summaries, answers using the recalled details alongside current chat context, and leaves the inline summary list order and count unchanged
+
+#### Scenario: Empty externalized recall falls back to inline chat context without fabricating details
+- **GIVEN** a chat has no matching externalized summaries in its summary collection (for example, when earlier dialogue is still held in inline summaries or was never discussed)
+- **WHEN** a user asks to recall what was discussed earlier in that chat
+- **THEN** the bot answers using only the current chat's inline summaries and recent messages if the topic is present there, or states naturally that it does not recall without inventing facts or exposing internal storage details
 
 ## Member tasks (live rollup)
 
@@ -300,4 +305,4 @@ dv.table(
 
 ## Notes
 
-<!-- Cross-task decisions made on the fly, sequencing changes, etc. -->
+- 2026-11-30 close-out: all member tasks are done and every Behavioral delta block is synced. Durable protocol is [[design/chat-context-management]]. Propose merging `feat/EPIC-001-chat-context-management` into `main` and archiving the epic with its member tasks together.

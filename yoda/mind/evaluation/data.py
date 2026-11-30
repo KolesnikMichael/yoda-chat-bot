@@ -23,6 +23,7 @@ from yoda.mind.agent.data.outcome_data import (
     NextStep,
     ProhibitedClaim,
     ResultKind,
+    RecallResultFacts,
     SafeFailureCategory,
     TerminalResultFacts,
     UserOperation,
@@ -122,6 +123,7 @@ class RecordedToolResult(BaseModel):
     success: bool
     suspend: bool = False
     terminal_facts: TerminalResultFacts | None = None
+    recall_facts: RecallResultFacts | None = None
 
 
 class NotApplicableExpectation(BaseModel):

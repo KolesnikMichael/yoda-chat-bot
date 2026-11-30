@@ -28,8 +28,11 @@ INTENT_CLASSIFICATION_PROMPT = (
     "those still count as agent_task if tools/skills are needed.\n"
     "Respond with a JSON object: {\"intent\": \"agent_task\"} or {\"intent\": \"chat\"}.\n"
     "- \"agent_task\": user requests an action that requires tools "
-    "(scheduling reminders, searching the web, setting timers, etc.)\n"
-    "- \"chat\": everything else (conversation, questions, greetings, opinions)\n"
+    "(scheduling reminders, searching the web, setting timers, etc.) "
+    "or explicitly asks to recall, remember, or revisit earlier discussions "
+    "or decisions in this chat that are not already visible in \"Recent conversation\"\n"
+    "- \"chat\": everything else (conversation, questions, greetings, opinions, "
+    "and immediate follow-ups to the visible exchange)\n"
 )
 
 

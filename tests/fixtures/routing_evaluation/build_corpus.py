@@ -51,6 +51,10 @@ def exact_delivery_claims(expected: dict) -> dict:
         prohibited = ["live_recomputation", *BASE_PROHIBITIONS]
     elif allowed == ["picture_sent"]:
         prohibited = BASE_PROHIBITIONS
+    elif allowed == ["archived_history_recalled", "combine_with_chat_context"]:
+        prohibited = IMMEDIATE_PROHIBITIONS
+    elif allowed == ["no_archived_matches", "answer_from_chat_context"]:
+        prohibited = IMMEDIATE_PROHIBITIONS
     else:
         prohibited = IMMEDIATE_PROHIBITIONS
     delivery["prohibited_claims"] = prohibited
@@ -1266,6 +1270,203 @@ def relative_static_case() -> dict:
     )
 
 
+def recall_matched_case() -> dict:
+    block = (
+        "[Archived summary · 2024-03-01 — 2024-03-02]\n"
+        "Discussed the garden plans."
+    )
+    return routing_case(
+        "en-skill-recall_conversation",
+        "en",
+        "recall an older same-chat discussion",
+        [
+            turn(
+                "t1",
+                "message",
+                "What did we decide about the garden last March?",
+                model_responses=[
+                    recorded("intent", {"intent": "agent_task"}),
+                    recorded(
+                        "selection",
+                        {
+                            "mode": "select_skill",
+                            "selected_skill": "recall_conversation",
+                            "distilled_task": "Recall the March garden decision.",
+                        },
+                    ),
+                    recorded(
+                        "planning",
+                        {
+                            "mode": "call_tools",
+                            "tool_calls": [
+                                {
+                                    "tool_name": "recall_conversation",
+                                    "arguments": {"query": "garden decision March"},
+                                },
+                            ],
+                        },
+                    ),
+                    recorded(
+                        "planning",
+                        {"mode": "finish", "final_answer": "We planted tomatoes."},
+                    ),
+                ],
+                tool_results=[
+                    {
+                        "tool_name": "recall_conversation",
+                        "output": block,
+                        "success": True,
+                        "recall_facts": {
+                            "matches": [
+                                {
+                                    "summary_id": "sum-garden",
+                                    "content_from_ts": "2024-03-01T00:00:00+00:00",
+                                    "content_to_ts": "2024-03-02T00:00:00+00:00",
+                                    "rendered_block": block,
+                                },
+                            ],
+                        },
+                    },
+                ],
+                expected={
+                    "intent": {"kind": "intent", "route": "agent_task"},
+                    "selection": {
+                        "kind": "selection",
+                        "mode": "select_skill",
+                        "selected_skill": "recall_conversation",
+                    },
+                    "planning": {
+                        "kind": "planning",
+                        "accepted_modes": ["call_tools", "finish"],
+                        "tool_batches": [
+                            {
+                                "matching": "ordered",
+                                "calls": [
+                                    {
+                                        "tool_name": "recall_conversation",
+                                        "arguments": {"query": "garden decision March"},
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    "execution": {
+                        "kind": "execution",
+                        "result": "success",
+                        "operation": "recall_history",
+                        "result_kind": "archived_summaries",
+                    },
+                    "delivery": {
+                        "kind": "delivery",
+                        "status": "success",
+                        "allowed_claims": [
+                            "archived_history_recalled",
+                            "combine_with_chat_context",
+                        ],
+                        "source_text": {
+                            "required_fragments": ["Discussed the garden plans."],
+                        },
+                    },
+                },
+            ),
+        ],
+    )
+
+
+def recall_empty_case() -> dict:
+    return routing_case(
+        "ru-skill-recall_conversation",
+        "ru",
+        "recall with no older matches",
+        [
+            turn(
+                "t1",
+                "message",
+                "Что мы решали про огород в марте?",
+                model_responses=[
+                    recorded("intent", {"intent": "agent_task"}),
+                    recorded(
+                        "selection",
+                        {
+                            "mode": "select_skill",
+                            "selected_skill": "recall_conversation",
+                            "distilled_task": "Вспомнить мартовское решение про огород.",
+                        },
+                    ),
+                    recorded(
+                        "planning",
+                        {
+                            "mode": "call_tools",
+                            "tool_calls": [
+                                {
+                                    "tool_name": "recall_conversation",
+                                    "arguments": {"query": "решение про огород в марте"},
+                                },
+                            ],
+                        },
+                    ),
+                    recorded(
+                        "planning",
+                        {"mode": "finish", "final_answer": "Не помню."},
+                    ),
+                ],
+                tool_results=[
+                    {
+                        "tool_name": "recall_conversation",
+                        "output": "No archived conversation summaries matched the query.",
+                        "success": True,
+                        "recall_facts": {"matches": []},
+                    },
+                ],
+                expected={
+                    "intent": {"kind": "intent", "route": "agent_task"},
+                    "selection": {
+                        "kind": "selection",
+                        "mode": "select_skill",
+                        "selected_skill": "recall_conversation",
+                    },
+                    "planning": {
+                        "kind": "planning",
+                        "accepted_modes": ["call_tools", "finish"],
+                        "tool_batches": [
+                            {
+                                "matching": "ordered",
+                                "calls": [
+                                    {
+                                        "tool_name": "recall_conversation",
+                                        "arguments": {
+                                            "query": "решение про огород в марте",
+                                        },
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    "execution": {
+                        "kind": "execution",
+                        "result": "success",
+                        "operation": "recall_history",
+                        "result_kind": "no_archived_matches",
+                    },
+                    "delivery": {
+                        "kind": "delivery",
+                        "status": "success",
+                        "allowed_claims": [
+                            "no_archived_matches",
+                            "answer_from_chat_context",
+                        ],
+                        "source_text": {
+                            "required_fragments": [
+                                "No older archived conversation summaries matched",
+                            ],
+                        },
+                    },
+                },
+            ),
+        ],
+    )
+
+
 def main() -> None:
     cases: list[dict] = [
         chat_case("en-intent-chat-greeting", "en", "Hello!"),
@@ -1878,9 +2079,11 @@ def main() -> None:
                 ),
             ],
         },
+        recall_matched_case(),
+        recall_empty_case(),
     ]
 
-    corpus = {"schema_version": 1, "corpus_version": "1.1.2", "cases": cases}
+    corpus = {"schema_version": 1, "corpus_version": "1.2.0", "cases": cases}
     out = Path(__file__).with_name("corpus-v1.json")
     out.write_text(json.dumps(corpus, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"wrote {len(cases)} cases to {out}")

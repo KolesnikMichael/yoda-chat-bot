@@ -13,6 +13,7 @@ from yoda.mind.agent.data.agent_data import (
 from yoda.mind.agent.data.outcome_data import (
     JobKind,
     OutcomeEvidence,
+    RecalledSummaryItem,
     ResultKind,
     UserOperation,
 )
@@ -118,6 +119,12 @@ class AgentSessionProvider:
 def _decode_outcome_evidence(raw: dict) -> OutcomeEvidence:
     job_kind_raw = raw.get("job_kind")
     scheduled_operation_raw = raw.get("scheduled_operation")
+    raw_recalled = raw.get("recalled_summaries")
+    recalled_summaries = None
+    if raw_recalled is not None:
+        recalled_summaries = tuple(
+            RecalledSummaryItem(**entry) for entry in raw_recalled
+        )
     return OutcomeEvidence(
         operation=UserOperation(raw["operation"]),
         result_kind=ResultKind(raw["result_kind"]),
@@ -130,4 +137,5 @@ def _decode_outcome_evidence(raw: dict) -> OutcomeEvidence:
             else None
         ),
         schedule=raw.get("schedule"),
+        recalled_summaries=recalled_summaries,
     )

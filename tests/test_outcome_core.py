@@ -458,3 +458,240 @@ class TestOutcomeCoreFailure:
             blob = outcome.summary.lower()
             for marker in ("tool", "skill", "schema", "provider", "exception"):
                 assert marker not in blob
+
+
+def _recalled_item(summary_id: str = "sum-1"):
+    from yoda.mind.agent.data.outcome_data import RecalledSummaryItem
+
+    return RecalledSummaryItem(
+        summary_id=summary_id,
+        content_from_ts="2024-03-01T00:00:00+00:00",
+        content_to_ts="2024-03-02T00:00:00+00:00",
+        rendered_block="[Archived summary · 2024-03-01 — 2024-03-02]\nGarden notes.",
+    )
+
+
+def test_tool_result_rejects_recall_facts_on_failure() -> None:
+    from yoda.mind.agent.data.agent_data import ToolResult
+    from yoda.mind.agent.data.outcome_data import RecallResultFacts
+
+    with pytest.raises(ValueError):
+        ToolResult(
+            tool_name="recall_conversation",
+            output="bad",
+            success=False,
+            recall_facts=RecallResultFacts(matches=(_recalled_item(),)),
+        )
+
+
+def test_tool_result_accepts_recall_facts_on_success() -> None:
+    from yoda.mind.agent.data.agent_data import ToolResult
+    from yoda.mind.agent.data.outcome_data import RecallResultFacts
+
+    facts = RecallResultFacts(matches=(_recalled_item(),))
+    result = ToolResult(
+        tool_name="recall_conversation",
+        output="ok",
+        success=True,
+        recall_facts=facts,
+    )
+    assert result.recall_facts == facts
+    empty = ToolResult(tool_name="web_search", output="ok", success=True)
+    assert empty.recall_facts is None
+
+
+def test_outcome_evidence_recalled_summaries_only_on_recall_kinds() -> None:
+    from yoda.mind.agent.data.outcome_data import OutcomeEvidence, RecallResultFacts
+
+    item = _recalled_item()
+    archived = OutcomeEvidence(
+        operation=UserOperation.RECALL_HISTORY,
+        result_kind=ResultKind.ARCHIVED_SUMMARIES,
+        terminal=False,
+        recalled_summaries=(item,),
+    )
+    empty = OutcomeEvidence(
+        operation=UserOperation.RECALL_HISTORY,
+        result_kind=ResultKind.NO_ARCHIVED_MATCHES,
+        terminal=False,
+        recalled_summaries=(),
+    )
+    assert archived.recalled_summaries == (item,)
+    assert empty.recalled_summaries == ()
+    assert RecallResultFacts().matches == ()
+
+    with pytest.raises(ValueError):
+        OutcomeEvidence(
+            operation=UserOperation.RETRIEVE_INFORMATION,
+            result_kind=ResultKind.INFORMATION,
+            terminal=False,
+            recalled_summaries=(item,),
+        )
+    with pytest.raises(ValueError):
+        OutcomeEvidence(
+            operation=UserOperation.RECALL_HISTORY,
+            result_kind=ResultKind.INFORMATION,
+            terminal=False,
+            recalled_summaries=(item,),
+        )
+
+
+def test_non_recall_evidence_keeps_recalled_summaries_none() -> None:
+    from yoda.mind.agent.data.outcome_data import OutcomeEvidence
+
+    evidence = OutcomeEvidence(
+        operation=UserOperation.RETRIEVE_INFORMATION,
+        result_kind=ResultKind.INFORMATION,
+        terminal=False,
+    )
+    assert evidence.recalled_summaries is None
+
+
+def test_recall_history_evidence_maps_archived_summaries_and_no_archived_matches() -> None:
+    from yoda.mind.agent.core.outcome_core import OutcomeCore
+    from yoda.mind.agent.data.agent_data import ToolResult
+    from yoda.mind.agent.data.outcome_data import RecallResultFacts
+
+    later = _recalled_item("later")
+    earlier = _recalled_item("earlier")
+    earlier = type(earlier)(
+        summary_id="earlier",
+        content_from_ts="2024-01-01T00:00:00+00:00",
+        content_to_ts="2024-01-02T00:00:00+00:00",
+        rendered_block="[Archived summary · 2024-01-01 — 2024-01-02]\nEarlier.",
+    )
+    later = type(later)(
+        summary_id="later",
+        content_from_ts="2024-06-01T00:00:00+00:00",
+        content_to_ts="2024-06-02T00:00:00+00:00",
+        rendered_block="[Archived summary · 2024-06-01 — 2024-06-02]\nLater.",
+    )
+    duplicate = type(later)(
+        summary_id="later",
+        content_from_ts="2024-06-01T00:00:00+00:00",
+        content_to_ts="2024-06-02T00:00:00+00:00",
+        rendered_block="[Archived summary · 2024-06-01 — 2024-06-02]\nDuplicate.",
+    )
+    results = [
+        ToolResult(
+            tool_name="recall_conversation",
+            output="later",
+            success=True,
+            recall_facts=RecallResultFacts(matches=(later,)),
+        ),
+        ToolResult(
+            tool_name="recall_conversation",
+            output="none",
+            success=True,
+            recall_facts=RecallResultFacts(),
+        ),
+        ToolResult(
+            tool_name="recall_conversation",
+            output="earlier",
+            success=True,
+            recall_facts=RecallResultFacts(matches=(earlier, duplicate)),
+        ),
+        ToolResult(
+            tool_name="recall_conversation",
+            output="failed",
+            success=False,
+        ),
+    ]
+    evidence = OutcomeCore.evidence_from_results("recall_conversation", results)
+    assert [item.result_kind for item in evidence] == [
+        ResultKind.ARCHIVED_SUMMARIES,
+        ResultKind.NO_ARCHIVED_MATCHES,
+        ResultKind.ARCHIVED_SUMMARIES,
+    ]
+    assert all(item.operation is UserOperation.RECALL_HISTORY for item in evidence)
+
+    finished = OutcomeCore.success_from_finish(
+        "recall_conversation",
+        "model prose that must be ignored",
+        evidence,
+    )
+    assert finished.status is OutcomeStatus.SUCCESS
+    assert finished.result_kind is ResultKind.ARCHIVED_SUMMARIES
+    assert finished.summary == (
+        "[Archived summary · 2024-01-01 — 2024-01-02]\nEarlier.\n\n"
+        "[Archived summary · 2024-06-01 — 2024-06-02]\nLater."
+    )
+    assert "model prose" not in finished.summary
+    assert "Duplicate" not in finished.summary
+
+
+def test_no_archived_matches_finish_and_ungrounded_recall_is_transient() -> None:
+    from yoda.mind.agent.core.outcome_core import OutcomeCore
+    from yoda.mind.agent.data.agent_data import ToolResult
+    from yoda.mind.agent.data.outcome_data import RecallResultFacts
+
+    empty = OutcomeCore.evidence_from_results(
+        "recall_conversation",
+        [
+            ToolResult(
+                tool_name="recall_conversation",
+                output="none",
+                success=True,
+                recall_facts=RecallResultFacts(),
+            ),
+        ],
+    )
+    finished = OutcomeCore.success_from_finish(
+        "recall_conversation",
+        "I remember everything",
+        empty,
+    )
+    assert finished.result_kind is ResultKind.NO_ARCHIVED_MATCHES
+    assert finished.summary == (
+        "No older archived conversation summaries matched in this chat."
+    )
+
+    omitted = OutcomeCore.evidence_from_results(
+        "recall_conversation",
+        [
+            ToolResult(
+                tool_name="recall_conversation",
+                output="none",
+                success=True,
+            ),
+        ],
+    )
+    assert omitted[0].recalled_summaries == ()
+    assert omitted[0].result_kind is ResultKind.NO_ARCHIVED_MATCHES
+
+    missing = OutcomeCore.success_from_finish(
+        "recall_conversation",
+        "guess",
+        [],
+    )
+    assert missing.status is OutcomeStatus.FAILURE
+    assert missing.failure_category is SafeFailureCategory.TRANSIENT
+
+
+def test_recorded_tool_result_recall_facts_defaults_to_none() -> None:
+    from yoda.mind.agent.data.outcome_data import RecallResultFacts, RecalledSummaryItem
+    from yoda.mind.evaluation.data import RecordedToolResult
+
+    recorded = RecordedToolResult(
+        tool_name="web_search",
+        output="Sunny",
+        success=True,
+    )
+    assert recorded.recall_facts is None
+    with_facts = RecordedToolResult(
+        tool_name="recall_conversation",
+        output="block",
+        success=True,
+        recall_facts=RecallResultFacts(
+            matches=(
+                RecalledSummaryItem(
+                    summary_id="sum-1",
+                    content_from_ts="2024-03-01T00:00:00+00:00",
+                    content_to_ts="2024-03-02T00:00:00+00:00",
+                    rendered_block="[Archived summary · 2024-03-01 — 2024-03-02]\nGarden.",
+                ),
+            ),
+        ),
+    )
+    assert with_facts.recall_facts is not None
+    assert with_facts.recall_facts.matches[0].summary_id == "sum-1"

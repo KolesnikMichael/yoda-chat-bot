@@ -1,6 +1,6 @@
 ---
 title: "Conversation memory, profiles, and context compression"
-updated: 2026-11-29
+updated: 2026-11-30
 tags:
   - specs
   - memory
@@ -11,7 +11,7 @@ tags:
 
 ## Purpose
 
-Defines how the bot maintains per-chat conversation context, injects and updates chat-scoped participant profiles, compresses older dialogue via size and quiet-period triggers without blocking live messages, bounds inline summary history via an externalized per-chat vector store, and preserves active conversations across planned restarts.
+Defines how the bot maintains per-chat conversation context, injects and updates chat-scoped participant profiles, compresses older dialogue via size and quiet-period triggers without blocking live messages, bounds inline summary history via an externalized per-chat vector store, recalls those externalized summaries only when a user explicitly asks, and preserves active conversations across planned restarts.
 
 ## Guarantees
 
@@ -73,12 +73,17 @@ During each compression run, as well as explicit profile updates during task exe
 
 ### Inline summary cap and FIFO eviction
 
-The system MUST bound inline summaries in a conversation via `mind.memory.chat_compression.max_summary_count`. In steady state at the cap, when a successful compression run inserts one new inline summary and pushes the inline summary count above `max_summary_count`, the system MUST atomically evict the oldest inline summary in FIFO order into the conversation's pending vectorization outbox and record the evicted summary identifier in the compression audit entry. Aborted compression runs MUST NOT evict inline summaries.
+The system MUST bound inline summaries in a conversation via `mind.memory.chat_compression.max_summary_count`. When a successful compression run at `max_summary_count` inserts one new inline summary, the system MUST atomically evict the oldest inline summary in FIFO order into the conversation's pending vectorization outbox. When a conversation already holds more than `max_summary_count` inline summaries (for example, after an operator lowers `max_summary_count`), the system MUST converge the inline summary count back down to at most `max_summary_count` within a bounded number of maintenance cycles, queuing every evicted summary in the pending vectorization outbox and recording each eviction in chat audit history. Aborted compression runs MUST NOT evict inline summaries.
 
 #### Scenario: New summary at the inline cap evicts the oldest summary to the outbox
 - **GIVEN** a conversation already holds `max_summary_count` inline summaries
 - **WHEN** a compression run succeeds and inserts one new summary
 - **THEN** the oldest inline summary is removed from the active conversation context and queued in the conversation's pending vectorization outbox while total inline summaries remain at `max_summary_count`
+
+#### Scenario: Excess inline summaries after lowering the cap converge back to the cap
+- **GIVEN** a conversation holds more inline summaries than `max_summary_count`
+- **WHEN** a bounded number of eligible maintenance cycles complete
+- **THEN** the excess oldest inline summaries are evicted in FIFO order into the pending vectorization outbox with audit records, and the remaining inline summary count is at most `max_summary_count`
 
 ### Per-chat summary store flush and startup recovery
 
@@ -107,3 +112,21 @@ The system MUST checkpoint active conversations (including inline summaries, par
 - **GIVEN** the Redis conversation stash contains malformed JSON or an unknown legacy system message format
 - **WHEN** startup attempts to restore the stash
 - **THEN** restoration fails fast with an error log and leaves the Redis stash key intact rather than overwriting or deleting it
+
+### On-demand recall of evicted conversation summaries
+
+Ordinary conversational turns MUST reply from inline summaries and the recent live message tail without querying externalized summaries on every turn. When a user explicitly asks to recall or revisit earlier discussions not covered by the immediate recent exchange, the system MUST search only the current chat's externalized summary collection (`<collection_prefix><chat_id>`, supporting optional conversation time-range, topic, and capability filters). When matching externalized summaries are found, the system MUST situate them chronologically before any inline summaries using their conversation date ranges and ground its reply in those recalled summary narratives together with the current chat's inline summaries and recent dialogue. When no matching externalized summaries exist for the current chat, the system MUST answer strictly from the inline summaries and recent dialogue already present in the current chat (or state naturally that it does not recall if the information is absent there as well). Retrieved summaries MUST serve as context for the active turn and subsequent recent dialogue without being reinserted into the chronological inline summary list, and MUST NEVER access another chat's summary collection.
+
+#### Scenario: Everyday conversation does not query externalized summaries
+- **WHEN** a user sends a normal conversational message that does not ask to recall older forgotten discussions
+- **THEN** the bot responds using inline context alone without querying the externalized summary store
+
+#### Scenario: Explicit recall retrieves evicted summaries from the same chat only
+- **GIVEN** older summaries from a chat have been evicted from inline context and flushed to that chat's summary collection, while another chat also holds flushed summaries
+- **WHEN** a user in the first chat asks what was decided in that earlier conversation
+- **THEN** the bot retrieves matching evicted summaries strictly from the first chat's collection, situates them chronologically before any inline summaries, answers using the recalled details alongside current chat context, and leaves the inline summary list order and count unchanged
+
+#### Scenario: Empty externalized recall falls back to inline chat context without fabricating details
+- **GIVEN** a chat has no matching externalized summaries in its summary collection (for example, when earlier dialogue is still held in inline summaries or was never discussed)
+- **WHEN** a user asks to recall what was discussed earlier in that chat
+- **THEN** the bot answers using only the current chat's inline summaries and recent messages if the topic is present there, or states naturally that it does not recall without inventing facts or exposing internal storage details

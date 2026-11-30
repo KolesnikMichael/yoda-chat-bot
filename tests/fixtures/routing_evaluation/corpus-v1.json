@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "corpus_version": "1.1.2",
+  "corpus_version": "1.2.0",
   "cases": [
     {
       "id": "en-intent-chat-greeting",
@@ -2618,6 +2618,219 @@
               "allowed_claims": [
                 "operation_completed"
               ],
+              "prohibited_claims": [
+                "uncreated_job",
+                "internal_details",
+                "changed_certainty",
+                "unproved_side_effect"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "en-skill-recall_conversation",
+      "language": "en",
+      "purpose": "recall an older same-chat discussion",
+      "turns": [
+        {
+          "id": "t1",
+          "event": "message",
+          "input": {
+            "text": "What did we decide about the garden last March?"
+          },
+          "fixed_now_utc": "2026-07-20T08:00:00+00:00",
+          "profile": {
+            "timezone": "Europe/Moscow",
+            "location": "Saint Petersburg"
+          },
+          "model_responses": [
+            {
+              "stage": "intent",
+              "raw": "{\"intent\": \"agent_task\"}"
+            },
+            {
+              "stage": "selection",
+              "raw": "{\"mode\": \"select_skill\", \"selected_skill\": \"recall_conversation\", \"distilled_task\": \"Recall the March garden decision.\"}"
+            },
+            {
+              "stage": "planning",
+              "raw": "{\"mode\": \"call_tools\", \"tool_calls\": [{\"tool_name\": \"recall_conversation\", \"arguments\": {\"query\": \"garden decision March\"}}]}"
+            },
+            {
+              "stage": "planning",
+              "raw": "{\"mode\": \"finish\", \"final_answer\": \"We planted tomatoes.\"}"
+            }
+          ],
+          "tool_results": [
+            {
+              "tool_name": "recall_conversation",
+              "output": "[Archived summary · 2024-03-01 — 2024-03-02]\nDiscussed the garden plans.",
+              "success": true,
+              "recall_facts": {
+                "matches": [
+                  {
+                    "summary_id": "sum-garden",
+                    "content_from_ts": "2024-03-01T00:00:00+00:00",
+                    "content_to_ts": "2024-03-02T00:00:00+00:00",
+                    "rendered_block": "[Archived summary · 2024-03-01 — 2024-03-02]\nDiscussed the garden plans."
+                  }
+                ]
+              }
+            }
+          ],
+          "expected": {
+            "intent": {
+              "kind": "intent",
+              "route": "agent_task"
+            },
+            "selection": {
+              "kind": "selection",
+              "mode": "select_skill",
+              "selected_skill": "recall_conversation"
+            },
+            "planning": {
+              "kind": "planning",
+              "accepted_modes": [
+                "call_tools",
+                "finish"
+              ],
+              "tool_batches": [
+                {
+                  "matching": "ordered",
+                  "calls": [
+                    {
+                      "tool_name": "recall_conversation",
+                      "arguments": {
+                        "query": "garden decision March"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "execution": {
+              "kind": "execution",
+              "result": "success",
+              "operation": "recall_history",
+              "result_kind": "archived_summaries"
+            },
+            "delivery": {
+              "kind": "delivery",
+              "status": "success",
+              "allowed_claims": [
+                "archived_history_recalled",
+                "combine_with_chat_context"
+              ],
+              "source_text": {
+                "required_fragments": [
+                  "Discussed the garden plans."
+                ]
+              },
+              "prohibited_claims": [
+                "uncreated_job",
+                "internal_details",
+                "changed_certainty",
+                "unproved_side_effect"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ru-skill-recall_conversation",
+      "language": "ru",
+      "purpose": "recall with no older matches",
+      "turns": [
+        {
+          "id": "t1",
+          "event": "message",
+          "input": {
+            "text": "Что мы решали про огород в марте?"
+          },
+          "fixed_now_utc": "2026-07-20T08:00:00+00:00",
+          "profile": {
+            "timezone": "Europe/Moscow",
+            "location": "Saint Petersburg"
+          },
+          "model_responses": [
+            {
+              "stage": "intent",
+              "raw": "{\"intent\": \"agent_task\"}"
+            },
+            {
+              "stage": "selection",
+              "raw": "{\"mode\": \"select_skill\", \"selected_skill\": \"recall_conversation\", \"distilled_task\": \"\\u0412\\u0441\\u043f\\u043e\\u043c\\u043d\\u0438\\u0442\\u044c \\u043c\\u0430\\u0440\\u0442\\u043e\\u0432\\u0441\\u043a\\u043e\\u0435 \\u0440\\u0435\\u0448\\u0435\\u043d\\u0438\\u0435 \\u043f\\u0440\\u043e \\u043e\\u0433\\u043e\\u0440\\u043e\\u0434.\"}"
+            },
+            {
+              "stage": "planning",
+              "raw": "{\"mode\": \"call_tools\", \"tool_calls\": [{\"tool_name\": \"recall_conversation\", \"arguments\": {\"query\": \"\\u0440\\u0435\\u0448\\u0435\\u043d\\u0438\\u0435 \\u043f\\u0440\\u043e \\u043e\\u0433\\u043e\\u0440\\u043e\\u0434 \\u0432 \\u043c\\u0430\\u0440\\u0442\\u0435\"}}]}"
+            },
+            {
+              "stage": "planning",
+              "raw": "{\"mode\": \"finish\", \"final_answer\": \"\\u041d\\u0435 \\u043f\\u043e\\u043c\\u043d\\u044e.\"}"
+            }
+          ],
+          "tool_results": [
+            {
+              "tool_name": "recall_conversation",
+              "output": "No archived conversation summaries matched the query.",
+              "success": true,
+              "recall_facts": {
+                "matches": []
+              }
+            }
+          ],
+          "expected": {
+            "intent": {
+              "kind": "intent",
+              "route": "agent_task"
+            },
+            "selection": {
+              "kind": "selection",
+              "mode": "select_skill",
+              "selected_skill": "recall_conversation"
+            },
+            "planning": {
+              "kind": "planning",
+              "accepted_modes": [
+                "call_tools",
+                "finish"
+              ],
+              "tool_batches": [
+                {
+                  "matching": "ordered",
+                  "calls": [
+                    {
+                      "tool_name": "recall_conversation",
+                      "arguments": {
+                        "query": "решение про огород в марте"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "execution": {
+              "kind": "execution",
+              "result": "success",
+              "operation": "recall_history",
+              "result_kind": "no_archived_matches"
+            },
+            "delivery": {
+              "kind": "delivery",
+              "status": "success",
+              "allowed_claims": [
+                "no_archived_matches",
+                "answer_from_chat_context"
+              ],
+              "source_text": {
+                "required_fragments": [
+                  "No older archived conversation summaries matched"
+                ]
+              },
               "prohibited_claims": [
                 "uncreated_job",
                 "internal_details",

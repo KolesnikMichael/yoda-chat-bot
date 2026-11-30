@@ -158,7 +158,7 @@ async def test_corpus_fixture_loads() -> None:
     provider = RoutingCorpusProvider()
     corpus = await provider.load(FIXTURE_PATH)
     assert corpus.schema_version == 1
-    assert corpus.corpus_version == "1.1.2"
+    assert corpus.corpus_version == "1.2.0"
 
 
 def test_corpus_has_en_and_ru_intent_families() -> None:
@@ -214,6 +214,8 @@ def test_corpus_contains_required_contrastive_families() -> None:
         "ru-relative-static-reminder",
         "ru-recurring-weather-time-refinement",
         "july-20-recurring-spb-weather-accuweather",
+        "en-skill-recall_conversation",
+        "ru-skill-recall_conversation",
     } <= case_ids
 
 

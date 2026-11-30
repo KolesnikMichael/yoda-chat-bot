@@ -179,3 +179,135 @@ async def test_vector_provider_delete_collection_uses_collection_prefix(tmp_path
     names_after = [collection.name for collection in provider._client.list_collections()]
     assert expected_name not in names_after
     assert chat_id not in provider.list_chat_ids()
+
+
+def _search_record(
+    summary_id: str,
+    document: str,
+    embedding: list[float],
+    *,
+    skills: list[str] | None = None,
+    topics: list[str] | None = None,
+) -> ChromaSummaryRecord:
+    return ChromaSummaryRecord(
+        summary_id=summary_id,
+        document=document,
+        embedding=embedding,
+        compressed_at=10.0,
+        content_from_ts="2024-05-01T00:00:00+00:00",
+        content_to_ts="2024-05-02T00:00:00+00:00",
+        skills=skills if skills is not None else ["skill-a", "skill-b"],
+        topics=topics if topics is not None else ["topic-a", "topic-b"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_search_absent_and_empty_create_nothing(tmp_path):
+    provider = VectorProvider(_settings(tmp_path))
+    assert await provider.search(99, [0.1, 0.2, 0.3, 0.4], k=5) == []
+    assert provider._collection_exists(99) is False
+    assert await provider.search(99, [0.1, 0.2, 0.3, 0.4], k=0) == []
+    assert provider._collection_exists(99) is False
+
+    await provider.persist_summaries(7, [_search_record("only", "text", [1.0, 0.0, 0.0, 0.0])])
+    await provider.delete_summary_ids(7, ["only"])
+    assert provider._collection_exists(7) is True
+    queried: list[int] = []
+    collection = provider._get_collection(7)
+    original = collection.query
+
+    def _spy(*args, **kwargs):
+        queried.append(kwargs.get("n_results", -1))
+        return original(*args, **kwargs)
+
+    collection.query = _spy
+    assert await provider.search(7, [1.0, 0.0, 0.0, 0.0], k=5) == []
+    assert await provider.search(7, [1.0, 0.0, 0.0, 0.0], k=0) == []
+    assert queried == []
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_search_unfiltered_and_filtered_n_results(tmp_path):
+    seen: list[int] = []
+
+    class _SpyProvider(VectorProvider):
+        def _get_collection(self, chat_id: int):
+            collection = super()._get_collection(chat_id)
+            original = collection.query
+
+            def _spy(*args, **kwargs):
+                seen.append(kwargs["n_results"])
+                return original(*args, **kwargs)
+
+            collection.query = _spy
+            return collection
+
+    provider = _SpyProvider(_settings(tmp_path))
+    await provider.persist_summaries(
+        4,
+        [
+            _search_record("far", "far text", [0.0, 0.0, 0.0, 1.0]),
+            _search_record("near", "near text", [1.0, 0.0, 0.0, 0.0]),
+            _search_record("mid", "mid text", [0.2, 0.0, 0.0, 0.8], skills=[], topics=[]),
+        ],
+    )
+    unfiltered = await provider.search(4, [1.0, 0.0, 0.0, 0.0], k=2)
+    filtered = await provider.search(4, [1.0, 0.0, 0.0, 0.0], k=1, fetch_all=True)
+    assert seen == [2, 3]
+    assert [hit.summary_id for hit in unfiltered] == ["near", "mid"]
+    assert [hit.summary_id for hit in filtered][0] == "near"
+    near = next(hit for hit in filtered if hit.summary_id == "near")
+    assert near.document == "near text"
+    assert near.skills == ["skill-a", "skill-b"]
+    assert near.topics == ["topic-a", "topic-b"]
+    assert near.compressed_at == 10.0
+    empty_meta = next(hit for hit in filtered if hit.summary_id == "mid")
+    assert empty_meta.skills == []
+    assert empty_meta.topics == []
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_search_is_isolated_by_chat_id(tmp_path):
+    provider = VectorProvider(_settings(tmp_path))
+    await provider.persist_summaries(1, [_search_record("a", "chat-1", [1.0, 0.0, 0.0, 0.0])])
+    await provider.persist_summaries(2, [_search_record("b", "chat-2", [1.0, 0.0, 0.0, 0.0])])
+    hits = await provider.search(1, [1.0, 0.0, 0.0, 0.0], k=5)
+    assert [hit.summary_id for hit in hits] == ["a"]
+    assert hits[0].document == "chat-1"
+
+
+@pytest.mark.asyncio
+async def test_vector_provider_search_decrypts_documents(tmp_path):
+    class _Decrypting(VectorProvider):
+        def decrypt(self, ciphertext: str) -> str:
+            return f"plain:{ciphertext}"
+
+    provider = _Decrypting(_settings(tmp_path))
+    await provider.persist_summaries(5, [_search_record("enc", "secret", [1.0, 0.0, 0.0, 0.0])])
+    hits = await provider.search(5, [1.0, 0.0, 0.0, 0.0], k=1)
+    assert hits[0].document == "plain:secret"
+
+
+@pytest.mark.asyncio
+async def test_stub_vector_provider_search_ranks_l2_and_keeps_metadata():
+    from tests.fakes import StubVectorProvider
+
+    provider = StubVectorProvider()
+    await provider.persist_summaries(
+        8,
+        [
+            _search_record("far", "far text", [0.0, 0.0, 1.0]),
+            _search_record("near", "near text", [1.0, 0.0, 0.0], skills=["keep"]),
+        ],
+    )
+    ranked = await provider.search(8, [1.0, 0.0, 0.0], k=1)
+    assert [hit.summary_id for hit in ranked] == ["near"]
+    assert ranked[0].skills == ["keep"]
+    all_hits = await provider.search(8, [1.0, 0.0, 0.0], k=1, fetch_all=True)
+    assert [hit.summary_id for hit in all_hits] == ["near", "far"]
+    assert 9 not in provider.records
+    assert await provider.search(9, [1.0, 0.0, 0.0], k=3) == []
+    assert 9 not in provider.records
+    provider.search_error = RuntimeError("search down")
+    with pytest.raises(RuntimeError, match="search down"):
+        await provider.search(8, [1.0, 0.0, 0.0], k=1)

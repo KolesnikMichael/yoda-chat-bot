@@ -9,11 +9,13 @@ from yoda.mind.agent.data.outcome_data import (
     NextStep,
     OutcomeEvidence,
     OutcomeStatus,
+    RecalledSummaryItem,
     ResultKind,
     SafeFailureCategory,
     TerminalResultFacts,
     UserOperation,
 )
+from yoda.mind.memory.data.summary_search_hit import summary_chronological_sort_key
 
 _SKILL_OPERATION: dict[str, UserOperation] = {
     "search_web": UserOperation.RETRIEVE_INFORMATION,
@@ -21,6 +23,7 @@ _SKILL_OPERATION: dict[str, UserOperation] = {
     "create_picture": UserOperation.CREATE_PICTURE,
     "manage_jobs": UserOperation.MANAGE_SCHEDULED_JOBS,
     "manage_user_data": UserOperation.MANAGE_USER_DATA,
+    "recall_conversation": UserOperation.RECALL_HISTORY,
 }
 
 _TOOL_EVIDENCE: dict[str, tuple[UserOperation, ResultKind, bool]] = {
@@ -36,6 +39,11 @@ _TOOL_EVIDENCE: dict[str, tuple[UserOperation, ResultKind, bool]] = {
     "delete_user_data": (UserOperation.MANAGE_USER_DATA, ResultKind.USER_DATA, True),
     "get_user_data": (UserOperation.MANAGE_USER_DATA, ResultKind.USER_DATA, False),
     "update_profile": (UserOperation.MANAGE_USER_DATA, ResultKind.USER_DATA, False),
+    "recall_conversation": (
+        UserOperation.RECALL_HISTORY,
+        ResultKind.NO_ARCHIVED_MATCHES,
+        False,
+    ),
 }
 
 _SAFE_SUMMARIES: dict[SafeFailureCategory, str] = {
@@ -79,15 +87,34 @@ class OutcomeCore:
                     ),
                 )
                 continue
+            if result.recall_facts is not None:
+                matches = result.recall_facts.matches
+                evidence.append(
+                    OutcomeEvidence(
+                        operation=UserOperation.RECALL_HISTORY,
+                        result_kind=(
+                            ResultKind.ARCHIVED_SUMMARIES
+                            if matches
+                            else ResultKind.NO_ARCHIVED_MATCHES
+                        ),
+                        terminal=False,
+                        recalled_summaries=matches,
+                    ),
+                )
+                continue
             mapped = _TOOL_EVIDENCE.get(result.tool_name)
             if mapped is None:
                 continue
             operation, result_kind, terminal = mapped
+            recalled_summaries = (
+                () if result.tool_name == "recall_conversation" else None
+            )
             evidence.append(
                 OutcomeEvidence(
                     operation=operation,
                     result_kind=result_kind,
                     terminal=terminal,
+                    recalled_summaries=recalled_summaries,
                 ),
             )
         return evidence
@@ -128,6 +155,8 @@ class OutcomeCore:
         ]
         if not relevant:
             return OutcomeCore.failure(operation, SafeFailureCategory.TRANSIENT)
+        if operation is UserOperation.RECALL_HISTORY:
+            return OutcomeCore._success_from_recall(relevant)
         primary = relevant[-1]
         return ExecutionOutcome(
             operation=operation,
@@ -137,6 +166,41 @@ class OutcomeCore:
             job_kind=primary.job_kind,
             scheduled_operation=primary.scheduled_operation,
             schedule=primary.schedule,
+        )
+
+    @staticmethod
+    def _success_from_recall(
+        relevant: list[OutcomeEvidence],
+    ) -> ExecutionOutcome:
+        seen: set[str] = set()
+        items: list[RecalledSummaryItem] = []
+        for evidence in relevant:
+            for item in evidence.recalled_summaries or ():
+                if item.summary_id in seen:
+                    continue
+                seen.add(item.summary_id)
+                items.append(item)
+        items.sort(
+            key=lambda item: summary_chronological_sort_key(
+                item.content_from_ts,
+                item.content_to_ts,
+                item.summary_id,
+            ),
+        )
+        if items:
+            return ExecutionOutcome(
+                operation=UserOperation.RECALL_HISTORY,
+                status=OutcomeStatus.SUCCESS,
+                summary="\n\n".join(item.rendered_block for item in items),
+                result_kind=ResultKind.ARCHIVED_SUMMARIES,
+            )
+        return ExecutionOutcome(
+            operation=UserOperation.RECALL_HISTORY,
+            status=OutcomeStatus.SUCCESS,
+            summary=(
+                "No older archived conversation summaries matched in this chat."
+            ),
+            result_kind=ResultKind.NO_ARCHIVED_MATCHES,
         )
 
     @staticmethod

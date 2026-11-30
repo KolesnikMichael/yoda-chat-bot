@@ -10,6 +10,7 @@ from yoda.mind.agent.data.outcome_data import (
     ClarificationResult,
     ExecutionOutcome,
     OutcomeEvidence,
+    RecallResultFacts,
     TerminalResultFacts,
 )
 from yoda.mind.memory.data.user_profile import UserProfile
@@ -54,10 +55,13 @@ class ToolResult:
     success: bool
     suspend: bool = False
     terminal_facts: TerminalResultFacts | None = None
+    recall_facts: RecallResultFacts | None = None
 
     def __post_init__(self) -> None:
         if self.terminal_facts is not None and not self.success:
             raise ValueError("terminal_facts only allowed on successful ToolResult")
+        if self.recall_facts is not None and not self.success:
+            raise ValueError("recall_facts only allowed on successful ToolResult")
 
 
 # --- Phase protocol (Pydantic for structured output) ---
