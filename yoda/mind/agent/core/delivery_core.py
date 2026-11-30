@@ -57,6 +57,15 @@ _BASE_PROHIBITIONS: tuple[ProhibitedClaim, ...] = (
     ProhibitedClaim.UNPROVED_SIDE_EFFECT,
 )
 
+_CLOSED_CAPABILITY_TAGS: frozenset[str] = frozenset({
+    UserOperation.RETRIEVE_INFORMATION.value,
+    UserOperation.SCHEDULE_WORK.value,
+    UserOperation.CREATE_PICTURE.value,
+    UserOperation.MANAGE_SCHEDULED_JOBS.value,
+    UserOperation.MANAGE_USER_DATA.value,
+    UserOperation.RECALL_HISTORY.value,
+})
+
 
 class DeliveryCore:
     @staticmethod
@@ -163,6 +172,25 @@ class DeliveryCore:
         return rules
 
     @staticmethod
+    def capability_tags(payload: DeliveryPayload) -> list[str]:
+        """Sorted unique values from operation and scheduled_operation.
+
+        Empty unless payload.status is "success" or "failure".
+        Keeps a value only when it is in _CLOSED_CAPABILITY_TAGS.
+        Does not read payload.facts or instruction text.
+        """
+        if payload.status not in ("success", "failure"):
+            return []
+        tags: set[str] = set()
+        for operation in (payload.operation, payload.scheduled_operation):
+            if operation is None:
+                continue
+            value = operation.value
+            if value in _CLOSED_CAPABILITY_TAGS:
+                tags.add(value)
+        return sorted(tags)
+
+    @staticmethod
     def _success_payload(outcome: ExecutionOutcome) -> DeliveryPayload:
         facts = [
             "status=success",
@@ -236,4 +264,5 @@ class DeliveryCore:
             prohibited_claims=prohibited,
             next_step=None,
             language_policy="match_recent_user",
+            scheduled_operation=outcome.scheduled_operation,
         )

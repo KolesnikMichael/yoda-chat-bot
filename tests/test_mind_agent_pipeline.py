@@ -145,6 +145,14 @@ async def test_agent_task_stores_grounded_delivery_instruction():
     assert "Weather is sunny" in lines[0]
     assert "search_web" not in lines[0]
     assert "Tools used:" not in lines[0]
+    task_results = [m for m in conversation.messages if m.kind == "task_result"]
+    assert len(task_results) == 1
+    assert task_results[0].capability_tags == ["retrieve_information"]
+    assert all(
+        message.capability_tags == []
+        for message in conversation.messages
+        if message.kind == "assistant"
+    )
 
 
 @pytest.mark.asyncio
@@ -164,6 +172,9 @@ async def test_agent_clarification_has_no_success_claims():
     assert "status=clarification" in lines[0]
     assert "operation_completed" not in lines[0]
     assert "Tools used:" not in lines[0]
+    task_results = [m for m in conversation.messages if m.kind == "task_result"]
+    assert len(task_results) == 1
+    assert task_results[0].capability_tags == []
 
 
 @pytest.mark.asyncio
@@ -189,6 +200,9 @@ async def test_deliver_scheduled_reminder_prohibits_live_recomputation():
     assert "live_recomputation" in lines[0]
     assert "Tools used:" not in lines[0]
     assert "call mom" in lines[0]
+    task_results = [m for m in conversation.messages if m.kind == "task_result"]
+    assert len(task_results) == 1
+    assert task_results[0].capability_tags == []
 
 
 @pytest.mark.asyncio

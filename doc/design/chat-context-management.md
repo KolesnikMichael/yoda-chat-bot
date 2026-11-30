@@ -237,11 +237,15 @@ schema check; any deviation fails the run. The prompt text is
 ### Skill names in task results
 
 `participants` is the sorted set of `user_id`s on `user` messages in the
-chunk. `skills` is parsed from `task_result` content when a `Tools used:`
-marker is present. Grounded-delivery task results that omit that marker
-contribute no skill tags, so `skills` may be empty. Reminder-style
-`task_result` lines that never went through the agent also contribute
-none. Recall treats capability tags as a soft filter.
+chunk. New compressions take capability tags carried on `task_result`
+messages for success and failure, limited to `retrieve_information`,
+`schedule_work`, `create_picture`, `manage_scheduled_jobs`,
+`manage_user_data`, and `recall_history`. A legacy `Tools used:` clause
+still in the live window is still read and unioned with those tags.
+Grounded-delivery prompt text is not parsed for tags. Clarification,
+`requested_work`, and reminder fire (`deliver_stored_message`) contribute
+none. Summary rows already stored are left unchanged. Recall treats
+capability tags as a soft filter.
 
 ## Summary store
 

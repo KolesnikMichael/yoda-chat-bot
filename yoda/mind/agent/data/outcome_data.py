@@ -236,3 +236,4 @@ class DeliveryPayload:
     prohibited_claims: tuple[ProhibitedClaim, ...]
     next_step: NextStep | None
     language_policy: Literal["preserve_source", "match_recent_user"]
+    scheduled_operation: UserOperation | None = None

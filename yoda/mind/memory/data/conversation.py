@@ -30,6 +30,7 @@ class Conversation:
         timestamp: str = "",
         message_id: int | None = None,
         user_id: int | None = None,
+        capability_tags: list[str] | None = None,
     ) -> None:
         self.messages.append(
             Message(
@@ -40,6 +41,7 @@ class Conversation:
                 timestamp=timestamp,
                 message_id=message_id,
                 user_id=user_id,
+                capability_tags=list(capability_tags or []),
             )
         )
 

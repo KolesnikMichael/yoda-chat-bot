@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 MessageKind = Literal[
@@ -20,6 +20,7 @@ class Message:
     timestamp: str = ""
     message_id: int | None = None
     user_id: int | None = None
+    capability_tags: list[str] = field(default_factory=list)
 
     def to_llm_dict(self) -> dict:
         if self.kind == "summary":

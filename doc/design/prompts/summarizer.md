@@ -1,3 +1,8 @@
+---
+title: "summarizer prompt"
+updated: 2026-11-30
+---
+
 # Summarizer prompt
 
 System prompt used by the conversation compressor (see
@@ -7,8 +12,9 @@ metadata (`topics`), and per-user profile-update deltas (`profile_updates`).
 
 `participants` and `skills` are **not** emitted by the LLM — they are
 extracted mechanically by the compressor from the chunk itself (set of
-`user_id`s for `kind == "user"` messages, and set of skill names parsed
-from `task_result` content respectively). See
+`user_id`s for `kind == "user"` messages, and capability tags carried on
+`task_result` messages for success and failure, unioned with a legacy
+`Tools used:` clause still in the live window). See
 [Summarizer envelope](../chat-context-management.md#summarizer-envelope)
 for the assembled record.
 
@@ -187,10 +193,9 @@ Notes:
 - PROFILES contains exactly the users in `participants` (the mechanical
   set computed by the compressor from the chunk). No profile for an
   inactive registered user is sent.
-- `task_result` content is expected to embed the skill name (e.g. as
-  `[web_search] (...) ...`). This relies on the
-  [skill names in task results](../chat-context-management.md#skill-names-in-task-results)
-  being in place.
+- Summary `skills` are capability tags carried on `task_result` messages,
+  not names parsed out of `task_result` content. See
+  [skill names in task results](../chat-context-management.md#skill-names-in-task-results).
 - No previous summaries are passed. Compressed history is intentionally
   re-derived chunk-by-chunk (Variant C — parallel summaries, never
   re-summarised).

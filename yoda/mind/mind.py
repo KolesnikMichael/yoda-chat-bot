@@ -374,6 +374,7 @@ class Mind:
             line=line,
             system_prompt=system_prompt,
             timestamp=f"{dtm.datetime.now(dtm.UTC)}",
+            capability_tags=DeliveryCore.capability_tags(payload),
         )
         self.memory_provider.save_conversation(conversation)
 

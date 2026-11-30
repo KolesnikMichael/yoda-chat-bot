@@ -1489,3 +1489,116 @@ async def test_append_message_holds_conversation_lock():
 
     conversation, _ = await append_task
     assert conversation.messages[-1].text == "blocked until lock released"
+
+
+@pytest.mark.asyncio
+async def test_omitted_capability_tags_stores_empty_list():
+    bare = Message(role="system", kind="task_result", text="result")
+    other = Message(role="system", kind="task_result", text="other")
+    assert bare.capability_tags == []
+    assert bare.capability_tags is not other.capability_tags
+
+    conv = Conversation(chat_id=1)
+    conv.add_message(kind="task_result", role="system", text="omitted")
+    assert conv.messages[-1].capability_tags == []
+
+    conv.add_message(
+        kind="task_result",
+        role="system",
+        text="explicit none",
+        capability_tags=None,
+    )
+    assert conv.messages[-1].capability_tags == []
+
+    conversation, _ = MemoryCore.add_conversation_line(
+        conversation=None,
+        chat_id=1,
+        kind="task_result",
+        role="system",
+        line="core omitted",
+    )
+    assert conversation.messages[-1].capability_tags == []
+
+    source = ["retrieve_information"]
+    conversation, _ = MemoryCore.add_conversation_line(
+        conversation=conversation,
+        chat_id=1,
+        kind="task_result",
+        role="system",
+        line="core tagged",
+        capability_tags=source,
+    )
+    source.append("schedule_work")
+    assert conversation.messages[-1].capability_tags == ["retrieve_information"]
+
+    storage = FakeStorageApi()
+    memory = MemoryProvider(storage_api=storage)
+    stored, _ = await memory.append_message(
+        conversation=None,
+        chat_id=3,
+        kind="task_result",
+        role="system",
+        line="provider omitted",
+    )
+    assert stored.messages[-1].capability_tags == []
+
+    provided = ["schedule_work", "retrieve_information"]
+    stored, _ = await memory.append_message(
+        conversation=stored,
+        chat_id=3,
+        kind="task_result",
+        role="system",
+        line="provider tagged",
+        capability_tags=provided,
+    )
+    provided.clear()
+    assert stored.messages[-1].capability_tags == [
+        "schedule_work",
+        "retrieve_information",
+    ]
+
+
+def test_capability_tags_stash_roundtrip_and_missing_key():
+    conv = Conversation(
+        chat_id=9,
+        messages=[
+            Message(
+                role="system",
+                kind="task_result",
+                text="GROUNDED DELIVERY: status=success",
+                capability_tags=["retrieve_information", "schedule_work"],
+            ),
+        ],
+    )
+    wire = MemoryCore.conversations_to_stash_dict(
+        {MemoryCore.conversation_key(9): conv},
+    )
+    restored = MemoryCore.stash_dict_to_conversations(wire)
+    assert restored["9"].messages[0].capability_tags == [
+        "retrieve_information",
+        "schedule_work",
+    ]
+
+    payload = wire["conversations"]["9"]
+    del payload["messages"][0]["capability_tags"]
+    missing = MemoryCore.stash_dict_to_conversations(wire)
+    assert missing["9"].messages[0].capability_tags == []
+
+
+def test_tagged_task_result_to_llm_dict_is_role_and_content():
+    message = Message(
+        role="system",
+        kind="task_result",
+        text="GROUNDED DELIVERY: status=success",
+        capability_tags=["retrieve_information"],
+    )
+    rendered = message.to_llm_dict()
+    assert rendered == {
+        "role": "system",
+        "content": "GROUNDED DELIVERY: status=success",
+    }
+    assert set(rendered) == {"role", "content"}
+
+
+def test_conversation_stash_schema_version_stays_3():
+    assert CONVERSATION_STASH_SCHEMA_VERSION == 3

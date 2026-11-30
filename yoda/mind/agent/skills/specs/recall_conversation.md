@@ -29,9 +29,9 @@ max_iterations: 4
 If the user asks for another chat, another user, or private history that is not this chat, stop with `mode="fail"` and `failure_reason="unsupported"`. Do not call tools.
 
 ## Workflow
-1. Call `recall_conversation` with a semantic `query` in the user's language. Treat `from_ts`, `to_ts`, `topics`, and `skills` as optional soft filters.
+1. Call `recall_conversation` with a semantic `query` in the user's language. Treat `from_ts`, `to_ts`, `topics`, and `skills` as optional soft filters. If you pass `skills`, every token must be one of: `retrieve_information`, `schedule_work`, `create_picture`, `manage_scheduled_jobs`, `manage_user_data`, `recall_history`. Pass no other `skills` token.
 2. If a filtered call returns no matches, retry once with the soft filters removed. Do not retry more than once.
-3. Finish with `mode="finish"` and a concise `final_answer` grounded in the tool output. If nothing matched, say you do not recall it from older history and answer only from the current chat.
+3. Finish with `mode="finish"` and a concise `final_answer` grounded in the tool output. If nothing matched, say you do not recall it from older history and answer only from the current chat. Do not put `skills` tokens in `final_answer`.
 
 ## Examples
 {"mode":"fail","failure_reason":"unsupported","reasoning":"cross-chat private history is unsupported"}

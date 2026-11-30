@@ -107,6 +107,7 @@ class MemoryCore:
         timestamp: str = "",
         message_id: int | None = None,
         user_id: int | None = None,
+        capability_tags: list[str] | None = None,
     ) -> tuple[Conversation, list[dict]]:
         if not conversation:
             key = MemoryCore.conversation_key(chat_id)
@@ -121,6 +122,7 @@ class MemoryCore:
             timestamp=timestamp,
             message_id=message_id,
             user_id=user_id,
+            capability_tags=capability_tags,
         )
         if kind in VISIBLE_KINDS:
             conversation.visible_messages += 1
@@ -408,6 +410,7 @@ class MemoryProvider:
         timestamp: str = "",
         message_id: int | None = None,
         user_id: int | None = None,
+        capability_tags: list[str] | None = None,
     ) -> tuple[Conversation, list[dict]]:
         async with self.conversation_lock(chat_id):
             conversation, _ = MemoryCore.add_conversation_line(
@@ -420,6 +423,7 @@ class MemoryProvider:
                 timestamp=timestamp,
                 message_id=message_id,
                 user_id=user_id,
+                capability_tags=capability_tags,
             )
             return conversation, conversation.to_llm_messages()
 

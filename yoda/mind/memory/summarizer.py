@@ -69,7 +69,13 @@ class SummarizerCore:
         skills: set[str] = set()
         marker = "Tools used: "
         for message in chunk:
-            if message.kind != "task_result" or marker not in message.text:
+            if message.kind != "task_result":
+                continue
+            for tag in message.capability_tags:
+                stripped_tag = tag.strip()
+                if stripped_tag:
+                    skills.add(stripped_tag)
+            if marker not in message.text:
                 continue
             start = message.text.index(marker) + len(marker)
             rest = message.text[start:]

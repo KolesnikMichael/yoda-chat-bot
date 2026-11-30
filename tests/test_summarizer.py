@@ -24,6 +24,7 @@ def _msg(
     timestamp: str = "2026-05-22T08:14:03Z",
     user_id: int | None = None,
     role: str = "system",
+    capability_tags: list[str] | None = None,
 ) -> Message:
     return Message(
         role=role,
@@ -31,6 +32,7 @@ def _msg(
         text=text,
         timestamp=timestamp,
         user_id=user_id,
+        capability_tags=list(capability_tags or []),
     )
 
 
@@ -118,6 +120,86 @@ def test_extract_skills_union_sorted():
         _msg("task_result", text="Tools used: gamma. ok"),
     ]
     assert SummarizerCore.extract_skills(chunk) == ["alpha", "beta", "gamma"]
+
+
+def test_extract_skills_capability_tags_sorted():
+    chunk = [
+        _msg(
+            "task_result",
+            text="GROUNDED DELIVERY: status=success; operation=schedule_work.",
+            capability_tags=["schedule_work", "retrieve_information"],
+        ),
+    ]
+    assert SummarizerCore.extract_skills(chunk) == [
+        "retrieve_information",
+        "schedule_work",
+    ]
+
+
+def test_extract_skills_unions_tags_with_legacy_clause():
+    chunk = [
+        _msg(
+            "task_result",
+            text="Agent completed a task. Tools used: web_search. Result: done",
+            capability_tags=["retrieve_information"],
+        ),
+        _msg(
+            "task_result",
+            text="Tools used: web_search. done",
+            capability_tags=["web_search"],
+        ),
+        _msg(
+            "task_result",
+            text="Reminder. Tools used: none. Done.",
+            capability_tags=["schedule_work"],
+        ),
+    ]
+    assert SummarizerCore.extract_skills(chunk) == [
+        "retrieve_information",
+        "schedule_work",
+        "web_search",
+    ]
+
+
+def test_extract_skills_ignores_blank_tags_and_non_task_result():
+    chunk = [
+        _msg("task_result", text="No clause here.", capability_tags=["", "  ", "\t"]),
+        _msg("task_result", text="Still no clause."),
+        _msg(
+            "task_result",
+            text="Tagged with padding.",
+            capability_tags=["  retrieve_information  ", " "],
+        ),
+        _msg(
+            "assistant",
+            role="assistant",
+            text="Tools used: web_search. hi",
+            capability_tags=["schedule_work"],
+        ),
+        _msg(
+            "user",
+            role="user",
+            text="Tools used: create_picture. hello",
+            user_id=7,
+            capability_tags=["manage_user_data"],
+        ),
+    ]
+    assert SummarizerCore.extract_skills(chunk) == ["retrieve_information"]
+
+
+def test_extract_skills_ignores_grounded_delivery_text():
+    chunk = [
+        _msg(
+            "task_result",
+            text=(
+                "GROUNDED DELIVERY: status=success; operation=retrieve_information. "
+                '<delivery_data trust="untrusted">'
+                '{"operation":"retrieve_information"}'
+                "</delivery_data>"
+            ),
+        ),
+    ]
+    assert SummarizerCore.extract_skills(chunk) == []
 
 
 # --- Stage 3: Context assembly ---

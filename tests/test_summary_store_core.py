@@ -307,6 +307,23 @@ def test_filter_and_select_hits_and_or_topk_then_chronological():
     assert [hit.summary_id for hit in top] == ["early", "late"]
 
 
+def test_filter_and_select_hits_closed_vocabulary_skills_case_insensitive():
+    hit = _hit("lookup", skills=["retrieve_information"])
+    matched = SummaryStoreCore.filter_and_select_hits(
+        [hit],
+        skills=["Retrieve_Information"],
+        k=5,
+    )
+    assert [item.summary_id for item in matched] == ["lookup"]
+
+    missed = SummaryStoreCore.filter_and_select_hits(
+        [hit],
+        skills=["schedule_work"],
+        k=5,
+    )
+    assert missed == []
+
+
 def test_deduplicate_archived_hits_keeps_first_and_sorts():
     first = _hit("same", document="first", content_from_ts="2024-05-01T00:00:00+00:00")
     duplicate = _hit("same", document="second", content_from_ts="2024-01-01T00:00:00+00:00")
