@@ -10,7 +10,7 @@ def _normalize_iso(iso_ts: str) -> str:
     return normalized
 
 
-def _parse_utc_datetime(iso_ts: str) -> dtm.datetime | None:
+def parse_utc_datetime(iso_ts: str) -> dtm.datetime | None:
     if not iso_ts or not iso_ts.strip():
         return None
     try:
@@ -26,7 +26,7 @@ def format_summary_date_label(iso_ts: str) -> str:
     """Normalize ISO-8601 ('Z' / space separator) to 'YYYY-MM-DD', or '?' when empty."""
     if not iso_ts:
         return "?"
-    parsed = _parse_utc_datetime(iso_ts)
+    parsed = parse_utc_datetime(iso_ts)
     if parsed is None:
         return iso_ts[:10] if len(iso_ts) >= 10 else iso_ts
     return parsed.strftime("%Y-%m-%d")
@@ -40,7 +40,7 @@ def summary_chronological_sort_key(
 ) -> tuple[int, float, str, float, str]:
     """(0, utc_epoch, content_to_ts, compressed_at, summary_id) when content_from_ts parses;
     (1, inf, content_from_ts, compressed_at, summary_id) when empty/unparseable."""
-    parsed = _parse_utc_datetime(content_from_ts)
+    parsed = parse_utc_datetime(content_from_ts)
     if parsed is None:
         return (1, math.inf, content_from_ts, compressed_at, summary_id)
     return (0, parsed.timestamp(), content_to_ts, compressed_at, summary_id)

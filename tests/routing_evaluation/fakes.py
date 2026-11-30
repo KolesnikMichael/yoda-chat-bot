@@ -14,30 +14,17 @@ from yoda.mind.agent.data.agent_data import (
     ToolCall,
     ToolResult,
 )
-from yoda.mind.agent.data.outcome_data import (
-    RecallResultFacts,
-    RecalledSummaryItem,
-    TerminalResultFacts,
-)
+from yoda.mind.agent.data.outcome_data import TerminalResultFacts
 from yoda.mind.cognition import IntentClassification
-from yoda.mind.evaluation.data import RecordedModelResponse, RecordedToolResult
+from yoda.mind.evaluation.data import (
+    RecordedModelResponse,
+    RecordedToolResult,
+    coerce_recall_facts,
+)
 
 
 class RecordedLLMError(Exception):
     pass
-
-
-def _coerce_recall_facts(value: object) -> RecallResultFacts | None:
-    if value is None:
-        return None
-    raw_matches = value.get("matches") if isinstance(value, dict) else value.matches
-    matches: list[RecalledSummaryItem] = []
-    for item in raw_matches or ():
-        if isinstance(item, RecalledSummaryItem):
-            matches.append(item)
-        else:
-            matches.append(RecalledSummaryItem(**item))
-    return RecallResultFacts(matches=tuple(matches))
 
 
 _STAGE_BY_FORMAT: dict[type[BaseModel], str] = {
@@ -167,7 +154,7 @@ class RecordedToolProvider:
             success=next_fixture.success,
             suspend=next_fixture.suspend,
             terminal_facts=terminal_facts,
-            recall_facts=_coerce_recall_facts(next_fixture.recall_facts),
+            recall_facts=coerce_recall_facts(next_fixture.recall_facts),
         )
 
     def assert_fully_consumed(self) -> None:

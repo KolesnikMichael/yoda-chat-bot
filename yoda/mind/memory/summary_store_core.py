@@ -7,6 +7,7 @@ from yoda.mind.memory.data.summary_outbox_entry import SummaryOutboxEntry
 from yoda.mind.memory.data.summary_search_hit import (
     SummarySearchHit,
     format_archived_summary_block,
+    parse_utc_datetime,
     summary_chronological_sort_key,
 )
 
@@ -213,23 +214,10 @@ class SummaryStoreCore:
                 999999,
                 tzinfo=dtm.UTC,
             )
-        parsed = SummaryStoreCore._parse_timestamp(text)
+        parsed = parse_utc_datetime(text)
         if parsed is None:
             raise ValueError(f"malformed period bound: {value}")
         return parsed
-
-    @staticmethod
-    def _parse_timestamp(value: str) -> dtm.datetime | None:
-        normalized = value.strip().replace("Z", "+00:00")
-        if " " in normalized and "T" not in normalized:
-            normalized = normalized.replace(" ", "T", 1)
-        try:
-            parsed = dtm.datetime.fromisoformat(normalized)
-        except ValueError:
-            return None
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=dtm.UTC)
-        return parsed.astimezone(dtm.UTC)
 
     @staticmethod
     def _overlaps_period(
@@ -237,8 +225,8 @@ class SummaryStoreCore:
         query_start: dtm.datetime | None,
         query_end: dtm.datetime | None,
     ) -> bool:
-        record_start = SummaryStoreCore._parse_timestamp(hit.content_from_ts)
-        record_end = SummaryStoreCore._parse_timestamp(hit.content_to_ts)
+        record_start = parse_utc_datetime(hit.content_from_ts)
+        record_end = parse_utc_datetime(hit.content_to_ts)
         if record_start is None or record_end is None:
             return False
         if query_start is not None and record_end < query_start:

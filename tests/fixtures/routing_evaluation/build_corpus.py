@@ -51,10 +51,6 @@ def exact_delivery_claims(expected: dict) -> dict:
         prohibited = ["live_recomputation", *BASE_PROHIBITIONS]
     elif allowed == ["picture_sent"]:
         prohibited = BASE_PROHIBITIONS
-    elif allowed == ["archived_history_recalled", "combine_with_chat_context"]:
-        prohibited = IMMEDIATE_PROHIBITIONS
-    elif allowed == ["no_archived_matches", "answer_from_chat_context"]:
-        prohibited = IMMEDIATE_PROHIBITIONS
     else:
         prohibited = IMMEDIATE_PROHIBITIONS
     delivery["prohibited_claims"] = prohibited

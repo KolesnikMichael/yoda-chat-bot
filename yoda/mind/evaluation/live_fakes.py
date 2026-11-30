@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from yoda.mind.agent.data.agent_data import ToolCall, ToolResult
-from yoda.mind.agent.data.outcome_data import RecallResultFacts, RecalledSummaryItem
-from yoda.mind.evaluation.data import RecordedToolResult
+from yoda.mind.evaluation.data import RecordedToolResult, coerce_recall_facts
 
 
 class ForbiddenSideEffectError(RuntimeError):
@@ -84,7 +83,7 @@ class RecordedToolProvider:
             success=next_item.success,
             suspend=next_item.suspend,
             terminal_facts=next_item.terminal_facts,
-            recall_facts=_coerce_recall_facts(next_item.recall_facts),
+            recall_facts=coerce_recall_facts(next_item.recall_facts),
         )
 
     def assert_fully_consumed(self) -> None:
@@ -121,16 +120,3 @@ def chroma_stub() -> FailOnCall:
 
 def embeddings_stub() -> FailOnCall:
     return FailOnCall("embeddings")
-
-
-def _coerce_recall_facts(value: object) -> RecallResultFacts | None:
-    if value is None:
-        return None
-    raw_matches = value.get("matches") if isinstance(value, dict) else value.matches
-    matches: list[RecalledSummaryItem] = []
-    for item in raw_matches or ():
-        if isinstance(item, RecalledSummaryItem):
-            matches.append(item)
-        else:
-            matches.append(RecalledSummaryItem(**item))
-    return RecallResultFacts(matches=tuple(matches))

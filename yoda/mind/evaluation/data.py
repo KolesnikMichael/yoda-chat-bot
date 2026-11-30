@@ -22,6 +22,7 @@ from yoda.mind.agent.data.outcome_data import (
     JobKind,
     NextStep,
     ProhibitedClaim,
+    RecalledSummaryItem,
     ResultKind,
     RecallResultFacts,
     SafeFailureCategory,
@@ -124,6 +125,19 @@ class RecordedToolResult(BaseModel):
     suspend: bool = False
     terminal_facts: TerminalResultFacts | None = None
     recall_facts: RecallResultFacts | None = None
+
+
+def coerce_recall_facts(value: object) -> RecallResultFacts | None:
+    if value is None:
+        return None
+    raw_matches = value.get("matches") if isinstance(value, dict) else value.matches
+    matches: list[RecalledSummaryItem] = []
+    for item in raw_matches or ():
+        if isinstance(item, RecalledSummaryItem):
+            matches.append(item)
+        else:
+            matches.append(RecalledSummaryItem(**item))
+    return RecallResultFacts(matches=tuple(matches))
 
 
 class NotApplicableExpectation(BaseModel):

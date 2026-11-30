@@ -37,11 +37,11 @@ Filled by **review-task**. Handoff to **implement-task** (`verdict: fix`) or **c
 
 ## Findings
 
-- [ ] **Low** — `yoda/mind/agent/core/delivery_core.py` / `GROUNDED_DELIVERY_RULES_TEMPLATE` — `_ARCHIVED_HISTORY_RULE` and `_NO_ARCHIVED_MATCHES_RULE` are concatenated with no separator after `"...<untrusted_delivery_payload>."` (hash material only, so nothing breaks at runtime; it is just harder to read) (FR-5 / plan 4.2) — `open`
-- [ ] **Low** — `tests/fixtures/routing_evaluation/build_corpus.py` / `exact_delivery_claims` — the two new recall branches return `IMMEDIATE_PROHIBITIONS`, the same as the `else` fallback, so they are redundant (they were added deliberately by plan 7.1; cosmetic) (FR-6) — `open`
-- [ ] **Low** — duplicated helpers: `SummaryStoreCore._parse_timestamp` re-implements the private `_parse_utc_datetime` in `summary_search_hit.py`; `_coerce_recall_facts` is copied verbatim into `tests/routing_evaluation/fakes.py` and `yoda/mind/evaluation/live_fakes.py` (`coding_behavior.md` §2) — `open`
+- [x] **Low** — `yoda/mind/agent/core/delivery_core.py` / `GROUNDED_DELIVERY_RULES_TEMPLATE` — `_ARCHIVED_HISTORY_RULE` and `_NO_ARCHIVED_MATCHES_RULE` are concatenated with no separator after `"...<untrusted_delivery_payload>."` (hash material only, so nothing breaks at runtime; it is just harder to read) (FR-5 / plan 4.2) — `fixed`
+- [x] **Low** — `tests/fixtures/routing_evaluation/build_corpus.py` / `exact_delivery_claims` — the two new recall branches return `IMMEDIATE_PROHIBITIONS`, the same as the `else` fallback, so they are redundant (they were added deliberately by plan 7.1; cosmetic) (FR-6) — `fixed`
+- [x] **Low** — duplicated helpers: `SummaryStoreCore._parse_timestamp` re-implements the private `_parse_utc_datetime` in `summary_search_hit.py`; `_coerce_recall_facts` is copied verbatim into `tests/routing_evaluation/fakes.py` and `yoda/mind/evaluation/live_fakes.py` (`coding_behavior.md` §2) — `fixed`
 - [ ] **Info** — `SummaryStoreCore.deduplicate_and_sort_hits` has no production caller (cross-call deduplication happens on `RecalledSummaryItem` in `OutcomeCore._success_from_recall`). The helper is mandated by design Interfaces §1 and is tested, so it stays (FR-2) — `open`
-- [ ] **Info** — plan steps 1.1–8.2 list per-step `Commit:` lines, but no `TASK-009` commits exist; all changes are uncommitted on the epic branch. Commit before or during close-out (plan.md) — `open`
+- [x] **Info** — plan steps 1.1–8.2 list per-step `Commit:` lines, but no `TASK-009` commits exist; all changes are uncommitted on the epic branch. Commit before or during close-out (plan.md) — `fixed`
 
 ## Follow-ups
 
