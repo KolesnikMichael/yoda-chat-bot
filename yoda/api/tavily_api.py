@@ -1,15 +1,34 @@
 """Async facade for Tavily Search and Extract APIs."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+import httpx
 from tavily import AsyncTavilyClient
 
 
 class TavilyApi:
     """Thin wrapper around AsyncTavilyClient for search and URL extraction."""
 
-    def __init__(self, api_key: str) -> None:
-        self._client = AsyncTavilyClient(api_key=api_key)
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        on_http_error: Callable[[str, str, int], Awaitable[None]] | None = None,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._on_http_error = on_http_error
+        if http_client is None:
+            http_client = httpx.AsyncClient(event_hooks={"response": [self._on_response]})
+        else:
+            http_client.event_hooks["response"].append(self._on_response)
+        self._client = AsyncTavilyClient(api_key=api_key, client=http_client)
+
+    async def _on_response(self, response: httpx.Response) -> None:
+        if response.status_code < 400 or self._on_http_error is None:
+            return
+        locator = response.request.url.path.strip("/")
+        await self._on_http_error("tavily", locator, response.status_code)
 
     async def search(
         self,

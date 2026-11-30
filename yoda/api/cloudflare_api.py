@@ -1,6 +1,7 @@
 """Async façade for Cloudflare Workers AI text-to-image (Flux Schnell)."""
 
 import base64
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -9,7 +10,13 @@ _MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 
 class CloudflareApi:
-    def __init__(self, account_id: str, api_token: str) -> None:
+    def __init__(
+        self,
+        account_id: str,
+        api_token: str,
+        *,
+        on_http_error: Callable[[str, str, int], Awaitable[None]] | None = None,
+    ) -> None:
         if not account_id or not api_token:
             raise ValueError("Cloudflare account_id and api_token are required")
         self._url = (
@@ -17,6 +24,7 @@ class CloudflareApi:
             f"{account_id}/ai/run/{_MODEL}"
         )
         self._api_token = api_token
+        self._on_http_error = on_http_error
 
     async def generate_image_bytes(self, prompt: str, *, steps: int = 4) -> bytes:
         headers: dict[str, str] = {
@@ -27,7 +35,16 @@ class CloudflareApi:
         timeout = httpx.Timeout(120.0, connect=30.0)
         async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(self._url, json=payload, headers=headers)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                if self._on_http_error is not None:
+                    await self._on_http_error(
+                        "cloudflare",
+                        _MODEL,
+                        exc.response.status_code,
+                    )
+                raise
             content_type = response.headers.get("content-type", "")
             if content_type.startswith("image/"):
                 return response.content

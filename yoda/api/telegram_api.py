@@ -30,11 +30,13 @@ class TelegramApi:
         chat_id: int,
         message: str,
         reply_to_message_id: int | None = None,
+        *,
+        parse_mode: str | None = "Markdown",
     ) -> None:
         kwargs: dict = {
             "chat_id": chat_id,
             "text": message,
-            "parse_mode": "Markdown",
+            "parse_mode": parse_mode,
         }
         if reply_to_message_id is not None:
             kwargs["reply_to_message_id"] = reply_to_message_id

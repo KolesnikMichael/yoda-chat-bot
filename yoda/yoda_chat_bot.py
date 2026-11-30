@@ -39,6 +39,9 @@ from yoda.api.scheduler_api import SchedulerApi
 from yoda.api.speech_api import SpeechApi
 from yoda.api.inference.backends import build_chat_backend, build_embeddings_api
 from yoda.api.inference.catalog import InferenceCatalogCore
+from yoda.care.care import Care
+from yoda.care.core import CareCore
+from yoda.care.portal import CarePortal
 from yoda.api.tavily_api import TavilyApi
 from yoda.api.cloudflare_api import CloudflareApi
 from yoda.mind.agent.tools.get_user_data_tool import GetUserDataTool
@@ -95,6 +98,7 @@ def main() -> None:
         settings_json = json.load(settings_file)
 
     configured = InferenceCatalogCore.resolve_configured(settings_json)
+    care_settings = CareCore.parse_settings(settings_json)
 
     try:
         embodiment_settings = settings_json["embodiment"]
@@ -126,60 +130,6 @@ def main() -> None:
         raise ValueError(
             f"Settings missing agent key: {e.args[0]}") from e
 
-    debug_log_dir = Path("logs") if args.debug else None
-    language_provider = LanguageProvider(
-        {"model_name": configured.language.model_name},
-        build_chat_backend(configured.language, debug_log_dir=debug_log_dir),
-    )
-    agent_language_provider = LanguageProvider(
-        {"model_name": configured.agent.model_name},
-        build_chat_backend(configured.agent, debug_log_dir=debug_log_dir),
-    )
-    vision_provider = VisionProvider(
-        {"model_name": configured.vision.model_name},
-        build_chat_backend(configured.vision, debug_log_dir=debug_log_dir),
-        configured.vision.backend,
-    )
-    audio_provider = AudioProvider(
-        speech_api=SpeechApi(), default_language=default_language)
-    storage_api = StorageApi(
-        host=memory_settings.get("redis_host", "localhost"),
-        port=memory_settings.get("redis_port", 6379),
-        db=memory_settings.get("redis_db", 0),
-    )
-    memory_provider = MemoryProvider(storage_api=storage_api)
-    affect_provider = AffectProvider(EmotionalState(**emotions_settings))
-
-    scheduler_api = SchedulerApi(
-        redis_host=memory_settings.get("redis_host", "localhost"),
-        redis_port=memory_settings.get("redis_port", 6379),
-        redis_db=memory_settings.get("redis_db", 0),
-    )
-
-    summarizer_provider = SummarizerProvider(
-        build_chat_backend(configured.summarizer, debug_log_dir=debug_log_dir),
-        SummarizerSettings(model_name=configured.summarizer.model_name),
-    )
-
-    embedding_provider = EmbeddingProvider(
-        embeddings_api=build_embeddings_api(configured.embeddings),
-        settings=EmbeddingsSettings(model_name=configured.embeddings.model_name),
-    )
-    vector_provider = VectorProvider(settings=summary_store_settings)
-
-    maintenance = Maintenance(
-        storage_api=storage_api,
-        scheduler_api=scheduler_api,
-        memory_provider=memory_provider,
-        compression_settings=chat_compression_settings,
-        maintenance_settings=maintenance_settings,
-        summarizer_provider=summarizer_provider,
-        embedding_provider=embedding_provider,
-        vector_provider=vector_provider,
-    )
-
-    tavily_api = TavilyApi(api_key=tavily_api_key)
-
     try:
         text_to_image_settings = agent_settings["tools"]["text_to_image"]
         cloudflare_account_id = text_to_image_settings["cloudflare_account_id"]
@@ -187,6 +137,8 @@ def main() -> None:
     except KeyError as e:
         raise ValueError(
             f"Settings missing text_to_image key: {e.args[0]}") from e
+
+    debug_log_dir = Path("logs") if args.debug else None
 
     async def on_post_stop(_application) -> None:
         logger.info("post_stop: started")
@@ -211,6 +163,89 @@ def main() -> None:
             logger.exception("post_stop: failed to save conversation stash")
 
     body = TelegramBot(telegram_settings, args.test, post_stop=on_post_stop)
+    care = Care(
+        settings=care_settings,
+        portal=CarePortal(
+            telegram_api=body.telegram_api,
+            bot=body.bot,
+            admin_chat_id=care_settings.admin_chat_id,
+        ),
+    )
+    on_http_error = care.notify_http_error
+
+    language_provider = LanguageProvider(
+        {"model_name": configured.language.model_name},
+        build_chat_backend(
+            configured.language,
+            debug_log_dir=debug_log_dir,
+            on_http_error=on_http_error,
+        ),
+    )
+    agent_language_provider = LanguageProvider(
+        {"model_name": configured.agent.model_name},
+        build_chat_backend(
+            configured.agent,
+            debug_log_dir=debug_log_dir,
+            on_http_error=on_http_error,
+        ),
+    )
+    vision_provider = VisionProvider(
+        {"model_name": configured.vision.model_name},
+        build_chat_backend(
+            configured.vision,
+            debug_log_dir=debug_log_dir,
+            on_http_error=on_http_error,
+        ),
+        configured.vision.backend,
+    )
+    audio_provider = AudioProvider(
+        speech_api=SpeechApi(on_http_error=on_http_error),
+        default_language=default_language,
+    )
+    storage_api = StorageApi(
+        host=memory_settings.get("redis_host", "localhost"),
+        port=memory_settings.get("redis_port", 6379),
+        db=memory_settings.get("redis_db", 0),
+    )
+    memory_provider = MemoryProvider(storage_api=storage_api)
+    affect_provider = AffectProvider(EmotionalState(**emotions_settings))
+
+    scheduler_api = SchedulerApi(
+        redis_host=memory_settings.get("redis_host", "localhost"),
+        redis_port=memory_settings.get("redis_port", 6379),
+        redis_db=memory_settings.get("redis_db", 0),
+    )
+
+    summarizer_provider = SummarizerProvider(
+        build_chat_backend(
+            configured.summarizer,
+            debug_log_dir=debug_log_dir,
+            on_http_error=on_http_error,
+        ),
+        SummarizerSettings(model_name=configured.summarizer.model_name),
+    )
+
+    embedding_provider = EmbeddingProvider(
+        embeddings_api=build_embeddings_api(
+            configured.embeddings,
+            on_http_error=on_http_error,
+        ),
+        settings=EmbeddingsSettings(model_name=configured.embeddings.model_name),
+    )
+    vector_provider = VectorProvider(settings=summary_store_settings)
+
+    maintenance = Maintenance(
+        storage_api=storage_api,
+        scheduler_api=scheduler_api,
+        memory_provider=memory_provider,
+        compression_settings=chat_compression_settings,
+        maintenance_settings=maintenance_settings,
+        summarizer_provider=summarizer_provider,
+        embedding_provider=embedding_provider,
+        vector_provider=vector_provider,
+    )
+
+    tavily_api = TavilyApi(api_key=tavily_api_key, on_http_error=on_http_error)
 
     async def send_picture_to_chat(chat_id: int, file_path: str) -> None:
         await body.telegram_api.send_photo(
@@ -219,6 +254,7 @@ def main() -> None:
     cloudflare_api = CloudflareApi(
         account_id=cloudflare_account_id,
         api_token=cloudflare_api_token,
+        on_http_error=on_http_error,
     )
     skills_dir = Path(__file__).parent / "mind" / "agent" / "skills"
 

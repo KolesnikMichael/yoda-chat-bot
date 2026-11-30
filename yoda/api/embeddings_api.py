@@ -1,6 +1,7 @@
 """Async façade for OpenRouter embeddings (OpenAI-compatible API)."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -11,9 +12,18 @@ _DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 class EmbeddingsApi:
-    def __init__(self, api_key: str, base_url: str = _DEFAULT_BASE_URL) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str = _DEFAULT_BASE_URL,
+        *,
+        provider_id: str = "openrouter",
+        on_http_error: Callable[[str, str, int], Awaitable[None]] | None = None,
+    ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
+        self._provider_id = provider_id
+        self._on_http_error = on_http_error
 
     async def embed(self, model_name: str, texts: list[str]) -> list[list[float]]:
         url = f"{self._base_url}/embeddings"
@@ -33,6 +43,10 @@ class EmbeddingsApi:
         except httpx.HTTPStatusError as e:
             body = response.text[:2000]
             logger.error("Embeddings HTTP %s: %s", response.status_code, body)
+            if self._on_http_error is not None:
+                await self._on_http_error(
+                    self._provider_id, model_name, response.status_code,
+                )
             raise ValueError(
                 f"Embeddings request failed: {response.status_code}"
             ) from e

@@ -2,9 +2,11 @@ import asyncio
 import datetime as dtm
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from mistralai.client import Mistral
+from mistralai.client.errors import MistralError
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -68,9 +70,22 @@ def _write_debug_exchange(
 
 
 class MistralApi:
-    def __init__(self, api_key: str, debug_log_dir: Path | None = None):
+    def __init__(
+        self,
+        api_key: str,
+        debug_log_dir: Path | None = None,
+        *,
+        provider_id: str = "mistral",
+        on_http_error: Callable[[str, str, int], Awaitable[None]] | None = None,
+    ) -> None:
         self._client = Mistral(api_key=api_key)
         self._debug_log_dir = debug_log_dir
+        self._provider_id = provider_id
+        self._on_http_error = on_http_error
+
+    async def _notify_http_error(self, model_name: str, exc: MistralError) -> None:
+        if self._on_http_error is not None:
+            await self._on_http_error(self._provider_id, model_name, exc.status_code)
 
     def _log_exchange(
         self,
@@ -90,15 +105,23 @@ class MistralApi:
         )
 
     async def complete_chat_async(self, model_name: str, messages: list[dict]) -> str:
-        response = await self._client.chat.complete_async(model=model_name, messages=messages)
+        try:
+            response = await self._client.chat.complete_async(model=model_name, messages=messages)
+        except MistralError as exc:
+            await self._notify_http_error(model_name, exc)
+            raise
         content = response.choices[0].message.content or ""
         self._log_exchange("complete_chat_async", model_name, messages, content)
         return content
 
     async def complete_chat_via_thread(self, model_name: str, messages: list[dict]) -> str:
-        response = await asyncio.to_thread(
-            self._client.chat.complete, model=model_name, messages=messages,
-        )
+        try:
+            response = await asyncio.to_thread(
+                self._client.chat.complete, model=model_name, messages=messages,
+            )
+        except MistralError as exc:
+            await self._notify_http_error(model_name, exc)
+            raise
         content = response.choices[0].message.content or ""
         self._log_exchange("complete_chat_via_thread", model_name, messages, content)
         return content
@@ -109,11 +132,15 @@ class MistralApi:
         messages: list[dict],
         response_format: type[BaseModel],
     ) -> BaseModel:
-        response = await self._client.chat.complete_async(
-            model=model_name,
-            messages=messages,
-            response_format={"type": "json_object"},
-        )
+        try:
+            response = await self._client.chat.complete_async(
+                model=model_name,
+                messages=messages,
+                response_format={"type": "json_object"},
+            )
+        except MistralError as exc:
+            await self._notify_http_error(model_name, exc)
+            raise
         content = response.choices[0].message.content or ""
         self._log_exchange("parse_chat_async", model_name, messages, content)
         try:

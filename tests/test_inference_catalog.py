@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from yoda.api.embeddings_api import EmbeddingsApi
+from yoda.care.core import CareCore
 from yoda.api.inference.backends import build_chat_backend, build_embeddings_api
 from yoda.api.inference.catalog import InferenceCatalogCore
 from yoda.api.inference.data import ResolvedInference
@@ -360,6 +361,10 @@ def test_build_chat_backend_returns_the_matching_facade() -> None:
     assert isinstance(mistral, MistralApi)
     assert isinstance(openrouter, OpenRouterApi)
     assert openrouter._base_url == "https://example.com/v1"
+    assert mistral._provider_id == "mistral"
+    assert openrouter._provider_id == "openrouter"
+    assert mistral._on_http_error is None
+    assert openrouter._on_http_error is None
 
 
 def test_build_embeddings_api_requires_openrouter() -> None:
@@ -389,11 +394,70 @@ def test_build_embeddings_api_requires_openrouter() -> None:
     )
     assert isinstance(embeddings, EmbeddingsApi)
     assert embeddings._base_url == "https://example.com/v1"
+    assert embeddings._provider_id == "openrouter"
+    assert embeddings._on_http_error is None
+
+
+@pytest.mark.asyncio
+async def test_build_chat_backend_forwards_provider_id_and_on_http_error() -> None:
+    async def on_http_error(provider: str, locator: str, status_code: int) -> None:
+        return None
+
+    mistral = build_chat_backend(
+        ResolvedInference(
+            profile_id="text_ministral14",
+            provider_id="mistral-eu",
+            backend="mistral",
+            api_key="mistral-key",
+            base_url=None,
+            model_name="ministral-14b-latest",
+        ),
+        on_http_error=on_http_error,
+    )
+    openrouter = build_chat_backend(
+        ResolvedInference(
+            profile_id="text_qwen3_selectel",
+            provider_id="selectel",
+            backend="openrouter",
+            api_key="router-key",
+            base_url="https://api.selectel.ru/aig/v1",
+            model_name="qwen/qwen3.6-35b-a3b",
+        ),
+        on_http_error=on_http_error,
+    )
+    assert isinstance(mistral, MistralApi)
+    assert isinstance(openrouter, OpenRouterApi)
+    assert mistral._provider_id == "mistral-eu"
+    assert openrouter._provider_id == "selectel"
+    assert mistral._on_http_error is on_http_error
+    assert openrouter._on_http_error is on_http_error
+
+
+def test_build_embeddings_api_forwards_provider_id_and_on_http_error() -> None:
+    async def on_http_error(provider: str, locator: str, status_code: int) -> None:
+        return None
+
+    embeddings = build_embeddings_api(
+        ResolvedInference(
+            profile_id="embed_openai_small",
+            provider_id="selectel",
+            backend="openrouter",
+            api_key="router-key",
+            base_url="https://api.selectel.ru/aig/v1",
+            model_name="openai/text-embedding-3-small",
+        ),
+        on_http_error=on_http_error,
+    )
+    assert embeddings._provider_id == "selectel"
+    assert embeddings._on_http_error is on_http_error
 
 
 def test_repo_settings_resolve_the_committed_profiles() -> None:
     settings_path = Path(__file__).resolve().parents[1] / "settings.json"
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    care = CareCore.parse_settings(settings)
+    assert care.admin_chat_id == 443353331
+    assert care.cooldown_seconds == 3600
     configured = InferenceCatalogCore.resolve_configured(settings)
     for consumer in (configured.language, configured.agent, configured.summarizer):
         assert consumer.profile_id == "text_qwen3_selectel"

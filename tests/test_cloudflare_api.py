@@ -1,5 +1,6 @@
 import base64
 
+import httpx
 import pytest
 
 from yoda.api.cloudflare_api import CloudflareApi
@@ -97,6 +98,85 @@ async def test_cloudflare_raises_on_unexpected_body(monkeypatch: pytest.MonkeyPa
     api = CloudflareApi(account_id="acct", api_token="tok")
     with pytest.raises(ValueError, match="Unexpected Cloudflare response"):
         await api.generate_image_bytes("cat")
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_on_http_error_reports_status_and_reraises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = httpx.Request("POST", "https://api.cloudflare.com/ai")
+    response = httpx.Response(403, request=request, text="forbidden")
+    reported: list[tuple[str, str, int]] = []
+
+    async def on_http_error(provider: str, locator: str, status_code: int) -> None:
+        reported.append((provider, locator, status_code))
+
+    class HttpErrorResponse:
+        status_code = 403
+        headers = {"content-type": "application/json"}
+        content = b""
+        text = "forbidden"
+
+        def raise_for_status(self) -> None:
+            raise httpx.HTTPStatusError("403", request=request, response=response)
+
+        def json(self) -> dict:
+            raise AssertionError("http error body is not parsed")
+
+    _patch_client(monkeypatch, HttpErrorResponse(), {})
+    api = CloudflareApi(account_id="acct", api_token="tok", on_http_error=on_http_error)
+    with pytest.raises(httpx.HTTPStatusError):
+        await api.generate_image_bytes("cat")
+    assert reported == [("cloudflare", "@cf/black-forest-labs/flux-1-schnell", 403)]
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_success_false_does_not_call_on_http_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reported: list[tuple] = []
+
+    async def on_http_error(provider: str, locator: str, status_code: int) -> None:
+        reported.append((provider, locator, status_code))
+
+    _patch_client(
+        monkeypatch,
+        _JsonResponse({"success": False, "errors": [{"message": "quota"}]}),
+        {},
+    )
+    api = CloudflareApi(account_id="acct", api_token="tok", on_http_error=on_http_error)
+    with pytest.raises(ValueError, match="quota"):
+        await api.generate_image_bytes("cat")
+    assert reported == []
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_on_http_error_skips_connection_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reported: list[tuple] = []
+
+    async def on_http_error(provider: str, locator: str, status_code: int) -> None:
+        reported.append((provider, locator, status_code))
+
+    class BoomClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "BoomClient":
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def post(self, *args: object, **kwargs: object) -> object:
+            raise httpx.ConnectError("dns")
+
+    monkeypatch.setattr("yoda.api.cloudflare_api.httpx.AsyncClient", BoomClient)
+    api = CloudflareApi(account_id="acct", api_token="tok", on_http_error=on_http_error)
+    with pytest.raises(httpx.ConnectError):
+        await api.generate_image_bytes("cat")
+    assert reported == []
 
 
 def test_cloudflare_requires_credentials() -> None:

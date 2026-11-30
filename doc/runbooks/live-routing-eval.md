@@ -6,7 +6,7 @@ Pytest never invokes this CLI and does not require live credentials.
 
 ## Prerequisites
 
-- Project `settings.json` with `inference` (providers and profiles) and `agent.model`
+- Project `settings.json` with `inference` (providers and profiles) and `agent.model`. Full key reference: [settings.md](settings.md). `care` and tool keys are not required here
 - Corpus: `tests/fixtures/routing_evaluation/corpus-v1.json` (default)
 
 ## Run

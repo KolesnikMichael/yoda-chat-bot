@@ -477,3 +477,36 @@ def test_live_runner_builds_evaluation_from_agent_model_only(
     assert built["ran"] is True
     assert built["model_name"] == "qwen/qwen3.8-27b:free"
     assert isinstance(built["chat_backend"], OpenRouterApi)
+    assert built["chat_backend"]._on_http_error is None
+
+
+def test_live_runner_without_care_leaves_on_http_error_unset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from yoda.api.openrouter_api import OpenRouterApi
+    from yoda.mind.evaluation import live_runner
+
+    settings_path = tmp_path / "settings.json"
+    _write_live_settings(settings_path, model="text_qwen27_free")
+    built: dict = {}
+
+    class _FakeEvaluation:
+        def __init__(self, *, chat_backend: object, model_name: str, **kwargs: object) -> None:
+            built["chat_backend"] = chat_backend
+            self.last_artifact_path = tmp_path / "report.json"
+
+        async def run(self, *args: object, **kwargs: object) -> object:
+            return type("Report", (), {"status": LiveRunStatus.COMPLETED})()
+
+    monkeypatch.setattr(live_runner, "LiveRoutingEvaluation", _FakeEvaluation)
+    monkeypatch.setattr(
+        live_runner.LiveRoutingEvaluationCore,
+        "format_console_summary",
+        staticmethod(lambda report, artifact: "ok"),
+    )
+    with pytest.raises(SystemExit) as caught:
+        live_runner.main(["--settings", str(settings_path)])
+    assert caught.value.code == 0
+    assert isinstance(built["chat_backend"], OpenRouterApi)
+    assert built["chat_backend"]._on_http_error is None
