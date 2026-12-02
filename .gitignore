@@ -1,10 +1,10 @@
-.vscode/
-.venv/
-.file_cache/
-data/chroma/
-.certs/
 __pycache__/
-settings.json
+.file_cache/
 .obsidian/
+.pytest_cache
+.venv/
+.vscode/
+data/chroma/
 logs/
 artifacts/live_routing_eval/
+settings.json
